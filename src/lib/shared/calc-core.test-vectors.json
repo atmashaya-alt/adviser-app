@@ -121,6 +121,62 @@
     }
   },
   {
+    "description": "calculateTax — SARS 2026/27, R600k gross, age 35 (locks in the 2026-08-19 bracket/rebate/CGT reconciliation)",
+    "fn": "calculateTax",
+    "inputs": {
+      "grossAnnual": 600000,
+      "age": 35,
+      "tp": {
+        "tax_year": "2026/27",
+        "effective_date": "2026-03-01",
+        "brackets": [
+          { "from": 0,       "to": 245100,  "rate": 0.18, "base_tax": 0 },
+          { "from": 245100,  "to": 383100,  "rate": 0.26, "base_tax": 44118 },
+          { "from": 383100,  "to": 530200,  "rate": 0.31, "base_tax": 79998 },
+          { "from": 530200,  "to": 695800,  "rate": 0.36, "base_tax": 125599 },
+          { "from": 695800,  "to": 887000,  "rate": 0.39, "base_tax": 185215 },
+          { "from": 887000,  "to": 1878600, "rate": 0.41, "base_tax": 259783 },
+          { "from": 1878600, "to": null,    "rate": 0.45, "base_tax": 666339 }
+        ],
+        "primary_rebate": 17820,
+        "secondary_rebate": 9765,
+        "tertiary_rebate": 3249,
+        "medical_credit_main": 376,
+        "medical_credit_additional": 254,
+        "ra_deduction_rate": 0.275,
+        "ra_annual_cap": 430000,
+        "tfsa_annual_limit": 46000,
+        "tfsa_lifetime_limit": 500000,
+        "interest_exemption_under65": 23800,
+        "interest_exemption_over65": 34500,
+        "cgt_annual_exclusion": 50000,
+        "cgt_death_exemption": 300000,
+        "cgt_inclusion_rate": 0.40,
+        "estate_duty_abatement": 3500000,
+        "estate_duty_rate_standard": 0.20,
+        "estate_duty_rate_high": 0.25,
+        "estate_duty_high_threshold": 30000000,
+        "executor_fee_rate": 0.035,
+        "executor_fee_vat": 0.15,
+        "dividend_withholding_tax": 0.20
+      }
+    },
+    "result": {
+      "grossAnnual": 600000,
+      "taxBeforeRebates": 150727,
+      "totalRebates": 17820,
+      "totalTax": 132907,
+      "netAnnual": 467093,
+      "netMonthly": 38924.41666666667,
+      "marginalRate": 0.36,
+      "effectiveRate": 0.22151166666666667,
+      "raMaxDeductible": 165000,
+      "raTaxSaving": 59400,
+      "interestExemption": 23800,
+      "effectiveCgtRate": 0.144
+    }
+  },
+  {
     "description": "Emergency Fund — R25k/mo essential, 3 months, R10k saved",
     "fn": "calcEmergencyFund",
     "inputs": {

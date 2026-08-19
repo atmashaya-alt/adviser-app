@@ -1,5 +1,5 @@
 // VENDORED FROM partridg3-shared-calc/calc-core.js - do not edit here, edit upstream and re-run sync.ps1.
-// Synced 2026-08-19 16:10 @ 2839f8b.
+// Synced 2026-08-19 17:55 @ 2839f8b.
 
 /**
  * Partridg3 — canonical financial calculator core.
@@ -104,14 +104,41 @@ export const SARS_2025_26 = {
   notes: 'SARS 2025/26 — National Treasury Budget 2025. Effective 1 March 2025. Brackets frozen (unchanged from 2024/25).',
 };
 
-/** @type {TaxParams} 2026/27 tax year — effective 1 March 2026. */
+/**
+ * @type {TaxParams} 2026/27 tax year — effective 1 March 2026.
+ * Reconciled field-by-field against SARS's published rate table
+ * (sars.gov.za/tax-rates/income-tax/rates-of-tax-for-individuals/) and Budget
+ * 2026 on 2026-08-19, after a spot-check found the brackets and CGT exclusion
+ * had been silently carried forward unchanged from 2025/26 (wrong — this was
+ * the first inflation-linked bracket adjustment since 2023/24, +3.4%).
+ * Fields NOT reconciled against a fresh 2026/27 source in this pass — carried
+ * forward from 2025/26 as last-known values, flag if precision matters:
+ * interest_exemption_under65/over65, cgt_death_exemption, cgt_inclusion_rate,
+ * estate duty rates/thresholds/abatement (abatement separately confirmed
+ * unchanged), executor_fee_rate/vat, dividend_withholding_tax.
+ */
 export const SARS_2026_27 = {
   ...SARS_2025_26,
   tax_year: '2026/27',
   effective_date: '2026-03-01',
+  brackets: [
+    { from: 0,        to: 245100,   rate: 0.18, base_tax: 0      },
+    { from: 245100,   to: 383100,   rate: 0.26, base_tax: 44118  },
+    { from: 383100,   to: 530200,   rate: 0.31, base_tax: 79998  },
+    { from: 530200,   to: 695800,   rate: 0.36, base_tax: 125599 },
+    { from: 695800,   to: 887000,   rate: 0.39, base_tax: 185215 },
+    { from: 887000,   to: 1878600,  rate: 0.41, base_tax: 259783 },
+    { from: 1878600,  to: null,     rate: 0.45, base_tax: 666339 },
+  ],
+  primary_rebate:   17820,
+  secondary_rebate:  9765,
+  tertiary_rebate:   3249,
+  medical_credit_main:       376,
+  medical_credit_additional: 254,
   tfsa_annual_limit: 46000,
   ra_annual_cap:     430000,
-  notes: 'SARS 2026/27 — 2026 Budget. Effective 1 March 2026. TFSA limit R46 000; RA cap R430 000. Brackets unchanged from 2025/26.',
+  cgt_annual_exclusion: 50000,
+  notes: 'SARS 2026/27 — Budget 2026, effective 1 March 2026. Brackets/rebates +3.4% (first inflation-linked adjustment since 2023/24). TFSA limit R46 000; RA cap R430 000; CGT annual exclusion R50 000 (was R40 000 in 2025/26 — do not silently inherit this one).',
 };
 
 export const SARS_CURRENT = SARS_2026_27;
@@ -166,6 +193,18 @@ export function calculateTax(grossAnnual, age, tp) {
 /**
  * Present value of a finite n-year annuity at real rate r. This is the
  * canonical model for income-replacement capital — see file header.
+ *
+ * On the real-return rate `r` itself: adviser-app's own FNA defaults (4.5%
+ * for life cover, 6%/3.5% drawdown for retirement — see fna/types.ts
+ * defaults) are already sensibly conservative against the external evidence
+ * (JSE All Share ~8.4% real over 90yrs since 1925, ~9.1% real over the 25yrs
+ * to 2014; FSCA published fund returns 10.79%/8.41% nominal 1yr/5yr avg).
+ * If a *nominal* growth/inflation pair (e.g. "10% growth / 6% inflation") is
+ * found hardcoded as a default anywhere else in the platforms still to be
+ * migrated (flagged during the 2026-08-19 actuarial review, not yet
+ * pinpointed to a specific file), replace it with an explicit real rate
+ * sourced from the FSCA fund-return data or ASISA's reasonable-illustration
+ * basis — don't carry an unsourced round number forward silently.
  * @param {number} annualAmount
  * @param {number} r real (above-inflation) rate
  * @param {number} n years
@@ -255,6 +294,19 @@ export function calcLifeCover(p) {
 // Medical gap calibrated to health cover: no medical aid R750k; medical aid,
 // no gap cover R500k; medical aid + gap cover R200k. Income buffer uses the
 // actual IP waiting period (18 months if no IP). Floor: 3× annual income.
+//
+// PROVENANCE (added 2026-08-19 after actuarial review): the three medical-gap
+// tiers and the 3x annual-income floor are a Partridg3 house assumption, not
+// a published industry table — neither Discovery's nor Sanlam's public severe
+// illness materials publish a needs-sizing formula (their published figures
+// are claims-payout schedules — % of sum assured by severity — not a
+// recommended-cover methodology). The tiers are plausible against real SA
+// cost evidence (private oncology treatment ranges ~R10k to ~R1m depending on
+// stage/therapy; typical medical aid oncology benefit R200k-R400k leaves
+// exactly this kind of shortfall) but have no external citation. Owner:
+// Partridg3 product decision, dated 2026-08-14 (see FUNERAL_DEFAULTS'
+// sibling business-rule note below for the same-vintage convention). Treat
+// as reviewable, not as a sourced industry constant.
 
 /**
  * @param {number} grossAnnual
@@ -296,6 +348,14 @@ export function calcDreadDisease(grossAnnual, hasIP, hasMedicalAid, hasGapCover,
 // Three-component lump sum: (1) debt clearance, (2) 24-month adaptation/care
 // costs, (3) PV of the monthly shortfall between the 75% IP aggregate cap and
 // 100% of income, to retirement age.
+//
+// PROVENANCE (added 2026-08-19 after actuarial review): the 24-month
+// adaptation/care period is labelled "CFP Board guidance" in the parameter
+// doc below, but no FPI/CFP-SA-published convention for this specific figure
+// was located during review — treat it as a Partridg3 house assumption
+// pending a located citation, not a verified external standard. Same
+// disclosure standard as the dread-disease tiers above: reviewable, not
+// sourced.
 
 /**
  * @typedef {Object} CapitalDisabilityInputs
@@ -360,6 +420,17 @@ export function calcIncomeProtection(grossMonthly, existingBenefit, label) {
 // All rates REAL (above CPI). Target income = grossAnnual × replacementRatio%.
 // Drawdown rate = sustainable withdrawal % of portfolio per year. Longevity
 // flag raised when retirement age < 60 at >3% drawdown.
+//
+// Drawdown rate disclosure (added 2026-08-19 after actuarial review): SA
+// research (Maré 2016, SAAJ; Van Appel et al. 2021, SAAJ) supports a 4-5%
+// sustainable band, and we default to the conservative end. But ASISA's 2022
+// member survey found actual SA retirees draw an average of 6.66%, with ~69%
+// exceeding 5% — real behaviour runs materially hotter than the "safe" rate.
+// A UI surfacing this calculator should disclose that gap to the adviser
+// (e.g. "we use a conservative X% for sustainability; SA retirees average
+// 6.66% per ASISA 2022, which the research above flags as unsustainable
+// over a full retirement") rather than presenting the default silently —
+// advisers who know the ASISA figure will otherwise question the number.
 
 /**
  * @typedef {Object} RetirementInputs
