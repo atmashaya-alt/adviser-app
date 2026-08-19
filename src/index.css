@@ -1,0 +1,114 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── Canvas ────────────────────────────────────────────────────────── */
+@layer base {
+  body {
+    @apply antialiased;
+    font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
+    background:
+      radial-gradient(ellipse 65% 55% at 8%  0%,  rgba(5,150,105,0.16) 0%, transparent 60%),
+      radial-gradient(ellipse 50% 40% at 90% 100%, rgba(52,211,153,0.07) 0%, transparent 55%),
+      #080E0B;
+    background-attachment: fixed;
+    color: #ECFDF5;
+    min-height: 100dvh;
+  }
+}
+
+/* Hide scrollbars globally while keeping scroll functionality */
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+*::-webkit-scrollbar {
+  display: none;
+}
+
+@layer utilities {
+  /* Glass surface */
+  .card {
+    background: rgba(255,255,255,0.05);
+    backdrop-filter: blur(20px) saturate(150%);
+    -webkit-backdrop-filter: blur(20px) saturate(150%);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 20px;
+  }
+  .card-light {
+    background: rgba(255,255,255,0.07);
+    border: 1px solid rgba(255,255,255,0.10);
+    border-radius: 16px;
+  }
+  .card-hover {
+    transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
+  }
+  .card-hover:hover {
+    border-color: rgba(52,211,153,0.22);
+    box-shadow: 0 8px 32px rgba(5,150,105,0.14);
+    transform: translateY(-1px);
+  }
+  /* Badges */
+  .badge-green { @apply text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400; }
+  .badge-amber { @apply text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300; }
+  .badge-red   { @apply text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-500/15 text-red-300; }
+  .badge-blue  { @apply text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-300; }
+  /* Labels */
+  .label { @apply text-[10px] font-bold text-emerald-400 uppercase tracking-widest; }
+  /* Inputs */
+  .input {
+    @apply w-full rounded-xl px-4 py-3 text-sm text-white placeholder-white/20 focus:outline-none transition-colors;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  .input:focus { border-color: rgba(52,211,153,0.35); box-shadow: 0 0 0 3px rgba(52,211,153,0.06); }
+  /* Buttons */
+  .btn-primary { @apply w-full py-3 font-semibold rounded-xl transition-colors text-sm text-white; background:linear-gradient(135deg,#059669,#047857); }
+  .btn-primary:hover { background:linear-gradient(135deg,#047857,#065F46); }
+  .btn-primary:disabled { @apply opacity-40; }
+  .btn-ghost { @apply px-4 py-2 text-sm transition-colors; color:rgba(255,255,255,0.4); }
+  .btn-ghost:hover { color:rgba(255,255,255,0.8); }
+  /* Gradient text */
+  .grad-green {
+    background: linear-gradient(130deg,#34D399 0%,#6EE7B7 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+}
+
+/* ── Animations ────────────────────────────────────────────────────── */
+@keyframes fade-up {
+  from { opacity:0; transform:translateY(10px); }
+  to   { opacity:1; transform:translateY(0); }
+}
+.fade-up { animation: fade-up 0.38s cubic-bezier(0.22,1,0.36,1) both; }
+.delay-1 { animation-delay:0.06s; }
+.delay-2 { animation-delay:0.12s; }
+.delay-3 { animation-delay:0.18s; }
+
+@keyframes live-pulse {
+  0%,100% { opacity:1; box-shadow:0 0 0 0 rgba(52,211,153,0.5); }
+  50%      { opacity:0.6; box-shadow:0 0 0 4px rgba(52,211,153,0); }
+}
+.live-dot {
+  display:inline-block; width:6px; height:6px; border-radius:50%;
+  background:#34D399; animation:live-pulse 2.2s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  0%  { background-position:-400px 0; }
+  100%{ background-position: 400px 0; }
+}
+.skeleton {
+  background:linear-gradient(90deg,rgba(255,255,255,0.03) 25%,rgba(255,255,255,0.07) 50%,rgba(255,255,255,0.03) 75%);
+  background-size:400px 100%;
+  animation:shimmer 1.5s ease-in-out infinite;
+  border-radius:12px;
+}
+
+/* ── Scrollbar ─────────────────────────────────────────────────────── */
+::-webkit-scrollbar { width:4px; }
+::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background:rgba(52,211,153,0.18); border-radius:4px; }
+::-webkit-scrollbar-thumb:hover { background:rgba(52,211,153,0.35); }
