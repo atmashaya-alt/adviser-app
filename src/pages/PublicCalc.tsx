@@ -13,7 +13,6 @@ function fvAnnuity(pmt: number, r: number, n: number) {
   if (r <= 0 || n <= 0) return pmt * n;
   return pmt * (Math.pow(1 + r, n) - 1) / r;
 }
-function realRate(nom: number, inf: number) { return ((1 + nom / 100) / (1 + inf / 100)) - 1; }
 function monthlyRate(ap: number) { return Math.pow(1 + ap / 100, 1 / 12) - 1; }
 function fmt(n: number) { return `R ${Math.round(n).toLocaleString('en-ZA')}`; }
 function fmtK(n: number) {
@@ -190,7 +189,11 @@ function LifeCalc() {
 
   const r = useMemo(() => {
     const n = Math.max(0, retAge - age);
-    const rr = realRate(10, 6);
+    // Real (above-inflation) return, sourced 2026-08-19: FSCA fund returns
+    // 10.79%/8.41% nominal 1yr/5yr avg; JSE All Share ~8.4% real over 90yrs.
+    // Matches adviser-app's own fnaCalc.ts default — replaces the previous
+    // unsourced realRate(10, 6) nominal-pair roundtrip.
+    const rr = 0.045;
     const pvIncome = pvAnnuity(income * 12, rr, n);
     const totalNeed = Math.max(0, pvIncome + bond + education - liquid);
     const totalHave = existing + groupLife;
@@ -278,7 +281,11 @@ function CDCalc() {
 
   const r = useMemo(() => {
     const n = Math.max(0, 65 - age);
-    const rr = realRate(10, 6);
+    // Real (above-inflation) return, sourced 2026-08-19: FSCA fund returns
+    // 10.79%/8.41% nominal 1yr/5yr avg; JSE All Share ~8.4% real over 90yrs.
+    // Matches adviser-app's own fnaCalc.ts default — replaces the previous
+    // unsourced realRate(10, 6) nominal-pair roundtrip.
+    const rr = 0.045;
     const humanCap = pvAnnuity(income * 12, rr, n);
     const adaptation = humanCap * 0.15;
     const lsFrac = lumpPct / 100;
@@ -740,7 +747,7 @@ export default function PublicCalc() {
             Important Disclaimer
           </p>
           <p className="text-[9px] leading-relaxed" style={{ color: 'rgba(255,255,255,0.25)' }}>
-            These calculators are for illustrative purposes only and do not constitute financial advice as defined in the Financial Advisory and Intermediary Services (FAIS) Act No. 37 of 2002. All results are estimates based on the inputs you provide and standard industry assumptions (10% nominal return, 6% inflation, Fisher real-rate equation). Actual cover requirements may differ based on your full financial profile, goals, health, and existing policies.
+            These calculators are for illustrative purposes only and do not constitute financial advice as defined in the Financial Advisory and Intermediary Services (FAIS) Act No. 37 of 2002. All results are estimates based on the inputs you provide and standard industry assumptions (4.5% real, above-inflation investment return; 4% sustainable retirement drawdown rate). Actual cover requirements may differ based on your full financial profile, goals, health, and existing policies.
           </p>
           <p className="text-[9px] leading-relaxed" style={{ color: 'rgba(255,255,255,0.2)' }}>
             To receive personalised financial advice, you must engage with a licensed Financial Services Provider (FSP) registered with the Financial Sector Conduct Authority (FSCA) of South Africa. Partridg3 (Pty) Ltd is a technology platform. All advice is given by independently licensed advisers operating in their personal professional capacity under the FAIS Act. Your personal information is processed in accordance with the Protection of Personal Information Act (POPIA) No. 4 of 2013.
