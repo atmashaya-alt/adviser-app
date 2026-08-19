@@ -538,10 +538,10 @@ function AboutUs() {
         </div>
         <h2 className="text-xl font-extrabold" style={{ color: '#ECFDF5' }}>About Partridg<span style={{ color: '#34D399' }}>3</span></h2>
         <p className="text-sm leading-relaxed" style={{ color: 'rgba(255,255,255,0.5)' }}>
-          We are an independent financial planning practice built on one belief: every South African family deserves world-class financial advice, regardless of income level or background.
+          We're an independent technology platform built on one belief: every South African family deserves world-class financial advice, regardless of income level or background.
         </p>
         <p className="text-sm leading-relaxed" style={{ color: 'rgba(255,255,255,0.5)' }}>
-          Partridg3 is community-first. We operate as an open, independent platform — not captured by any single insurer or product house. Our advisers are free to recommend the right product from any provider, because our only loyalty is to our clients.
+          Partridg3 is community-first. We connect you with independent, FSCA-licensed advisers who aren't captured by any single insurer or product house — free to recommend the right product from any provider, because their only loyalty is to you. Partridg3 itself is not a Financial Services Provider and does not give financial advice.
         </p>
       </div>
 
