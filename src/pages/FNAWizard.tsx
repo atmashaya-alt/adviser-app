@@ -67,9 +67,22 @@ export default function FNAWizard() {
     id: string; status: string; consultation_date?: string; consultation_time?: string; created_at: string;
   } | null>(null);
   const [taxReferralLoading, setTaxReferralLoading] = useState(false);
+  const [taxPractitioners, setTaxPractitioners] = useState<{ id: string; full_name: string; city: string; province: string }[]>([]);
+  const [selectedPractitionerId, setSelectedPractitionerId] = useState('');
   const saveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Prevent auto-save from firing before the existing record has loaded from DB
   const [loaded, setLoaded] = useState(!id);
+
+  // Load approved tax practitioners to pick from when sending a referral —
+  // same Supabase project as collaborator-portal, queried directly.
+  useEffect(() => {
+    supabase.from('collaborators')
+      .select('id,full_name,city,province')
+      .eq('collaborator_type', 'TAX_PRACTITIONER')
+      .eq('status', 'APPROVED')
+      .order('full_name')
+      .then(({ data }) => { if (data) setTaxPractitioners(data); });
+  }, []);
 
   // Load tax params — hardwired SARS_CURRENT is the default.
   // DB row only overrides if it has real data (notes must not contain 'PLACEHOLDER').
@@ -131,12 +144,16 @@ export default function FNAWizard() {
     setTaxReferralLoading(true);
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) { setTaxReferralLoading(false); return; }
+    const picked = taxPractitioners.find(p => p.id === selectedPractitionerId);
     const { data: r, error } = await supabase.from('tax_referrals').insert({
       adviser_id:       user.id,
       fna_id:           fnaId,
       client_sa_id:     data.client_sa_id,
       client_full_name: data.client_name,
       status:           'PENDING_CLIENT',
+      // No practitioner selected -> omit both fields, DB default
+      // ('Partridg3 Tax Partner') covers it until one is approved.
+      ...(picked ? { provider_collaborator_id: picked.id, provider_name: picked.full_name } : {}),
     }).select('id,status,consultation_date,consultation_time,created_at').single();
     if (!error && r) setTaxReferral(r);
     setTaxReferralLoading(false);
@@ -1128,6 +1145,21 @@ export default function FNAWizard() {
                 <p className="text-xs mb-4" style={{ color: 'rgba(255,255,255,0.4)' }}>
                   If this client's tax situation needs expert input — annual return, provisional tax, RA/CGT planning — send an invite via Covey. Once they accept, the referral is forwarded to a registered tax practitioner.
                 </p>
+                {taxPractitioners.length > 0 && (
+                  <div className="mb-3">
+                    <Label>Tax Practitioner (optional — leave blank for the general Partridg3 tax partner)</Label>
+                    <select value={selectedPractitionerId} onChange={e => setSelectedPractitionerId(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg text-sm"
+                      style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: '#fff', outline: 'none' }}>
+                      <option value="" style={{ color: '#000' }}>General Partridg3 Tax Partner</option>
+                      {taxPractitioners.map(p => (
+                        <option key={p.id} value={p.id} style={{ color: '#000' }}>
+                          {p.full_name}{p.city ? ` — ${p.city}, ${p.province}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
                 <button onClick={sendTaxReferral} disabled={taxReferralLoading || !data.client_sa_id}
                   className="w-full py-2.5 rounded-xl text-sm font-semibold disabled:opacity-50 transition-opacity"
                   style={{ background: 'rgba(180,83,9,0.12)', color: '#D97706', border: '1px solid rgba(180,83,9,0.3)' }}>
