@@ -63,6 +63,10 @@ export default function FNAWizard() {
     id: string; status: string; consultation_date?: string; consultation_time?: string; created_at: string;
   } | null>(null);
   const [willsReferralLoading, setWillsReferralLoading] = useState(false);
+  const [taxReferral, setTaxReferral] = useState<{
+    id: string; status: string; consultation_date?: string; consultation_time?: string; created_at: string;
+  } | null>(null);
+  const [taxReferralLoading, setTaxReferralLoading] = useState(false);
   const saveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Prevent auto-save from firing before the existing record has loaded from DB
   const [loaded, setLoaded] = useState(!id);
@@ -108,6 +112,34 @@ export default function FNAWizard() {
     }).select('id,status,consultation_date,consultation_time,created_at').single();
     if (!error && r) setWillsReferral(r);
     setWillsReferralLoading(false);
+  }
+
+  // Load tax practitioner referral for this FNA
+  useEffect(() => {
+    if (!fnaId) return;
+    supabase.from('tax_referrals')
+      .select('id,status,consultation_date,consultation_time,created_at')
+      .eq('fna_id', fnaId)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .single()
+      .then(({ data: r }) => { if (r) setTaxReferral(r); });
+  }, [fnaId]);
+
+  async function sendTaxReferral() {
+    if (!fnaId || !data.client_sa_id) return;
+    setTaxReferralLoading(true);
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) { setTaxReferralLoading(false); return; }
+    const { data: r, error } = await supabase.from('tax_referrals').insert({
+      adviser_id:       user.id,
+      fna_id:           fnaId,
+      client_sa_id:     data.client_sa_id,
+      client_full_name: data.client_name,
+      status:           'PENDING_CLIENT',
+    }).select('id,status,consultation_date,consultation_time,created_at').single();
+    if (!error && r) setTaxReferral(r);
+    setTaxReferralLoading(false);
   }
 
   // Load existing FNA
@@ -1063,6 +1095,116 @@ export default function FNAWizard() {
             {willsReferral?.status === 'BOOKED' && (
               <div className="px-3 py-2.5 rounded-xl text-xs" style={{ background: 'rgba(52,211,153,0.08)', border: '1px solid rgba(52,211,153,0.2)', color: '#34D399' }}>
                 ✓ Consultation booked{willsReferral.consultation_date ? ` — ${willsReferral.consultation_date}${willsReferral.consultation_time ? ' at ' + willsReferral.consultation_time : ''}` : ''}
+              </div>
+            )}
+          </Card>
+        )}
+
+        {/* Tax Practitioner Referral — adviser's judgment call, no gating flag (unlike
+            Wills, there's no "does the client have a tax practitioner" data field yet) */}
+        {fnaId && (
+          <Card>
+            <div className="flex items-start justify-between mb-3">
+              <h3 className="text-sm font-semibold text-white">Tax Practitioner Consultation</h3>
+              {taxReferral && (
+                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full" style={{
+                  background: taxReferral.status === 'PENDING_CLIENT' ? 'rgba(251,191,36,.12)' :
+                    taxReferral.status === 'CLIENT_ACCEPTED' || taxReferral.status === 'SENT_TO_PROVIDER' ? 'rgba(96,165,250,.12)' :
+                    taxReferral.status === 'BOOKED' ? 'rgba(52,211,153,.12)' :
+                    taxReferral.status === 'CLIENT_DECLINED' ? 'rgba(239,68,68,.12)' : 'rgba(255,255,255,.06)',
+                  color: taxReferral.status === 'PENDING_CLIENT' ? '#FBBF24' :
+                    taxReferral.status === 'CLIENT_ACCEPTED' || taxReferral.status === 'SENT_TO_PROVIDER' ? '#60A5FA' :
+                    taxReferral.status === 'BOOKED' ? '#34D399' :
+                    taxReferral.status === 'CLIENT_DECLINED' ? '#FCA5A5' : '#9CA3AF',
+                }}>
+                  {taxReferral.status.replace(/_/g, ' ')}
+                </span>
+              )}
+            </div>
+
+            {/* No referral yet */}
+            {!taxReferral && (
+              <>
+                <p className="text-xs mb-4" style={{ color: 'rgba(255,255,255,0.4)' }}>
+                  If this client's tax situation needs expert input — annual return, provisional tax, RA/CGT planning — send an invite via Covey. Once they accept, the referral is forwarded to a registered tax practitioner.
+                </p>
+                <button onClick={sendTaxReferral} disabled={taxReferralLoading || !data.client_sa_id}
+                  className="w-full py-2.5 rounded-xl text-sm font-semibold disabled:opacity-50 transition-opacity"
+                  style={{ background: 'rgba(180,83,9,0.12)', color: '#D97706', border: '1px solid rgba(180,83,9,0.3)' }}>
+                  {taxReferralLoading ? 'Sending…' : 'Set Up Consultation — Send Invite to Client'}
+                </button>
+                {!data.client_sa_id && (
+                  <p className="mt-2 text-xs text-center" style={{ color: 'rgba(255,255,255,0.3)' }}>Link a client above first</p>
+                )}
+              </>
+            )}
+
+            {/* Awaiting client */}
+            {taxReferral?.status === 'PENDING_CLIENT' && (
+              <>
+                <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl mb-3" style={{ background: 'rgba(251,191,36,0.08)', border: '1px solid rgba(251,191,36,0.2)' }}>
+                  <div className="w-2 h-2 rounded-full bg-amber-400 animate-pulse flex-shrink-0" />
+                  <span className="text-xs" style={{ color: '#FBBF24' }}>Awaiting client acceptance in Covey — invite sent {new Date(taxReferral.created_at).toLocaleDateString('en-ZA')}</span>
+                </div>
+                <button onClick={sendTaxReferral} disabled={taxReferralLoading}
+                  className="text-xs px-3 py-1.5 rounded-lg transition-opacity disabled:opacity-50"
+                  style={{ color: 'rgba(255,255,255,0.4)', border: '1px solid rgba(255,255,255,0.1)' }}>
+                  Resend invite
+                </button>
+              </>
+            )}
+
+            {/* Client accepted — book consultation */}
+            {(taxReferral?.status === 'CLIENT_ACCEPTED' || taxReferral?.status === 'SENT_TO_PROVIDER') && (
+              <>
+                <div className="px-3 py-2.5 rounded-xl mb-4 text-xs" style={{ background: 'rgba(96,165,250,0.08)', border: '1px solid rgba(96,165,250,0.2)', color: '#93C5FD' }}>
+                  ✓ Client accepted — referral sent to tax practitioner. Book the consultation date below once confirmed.
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label>Consultation Date</Label>
+                    <input type="date" value={taxReferral.consultation_date || ''}
+                      onChange={async e => {
+                        const val = e.target.value;
+                        await supabase.from('tax_referrals').update({ consultation_date: val, status: 'BOOKED', updated_at: new Date().toISOString() }).eq('id', taxReferral.id);
+                        setTaxReferral(r => r ? { ...r, consultation_date: val, status: 'BOOKED' } : r);
+                      }}
+                      className="w-full px-3 py-2 rounded-lg text-sm"
+                      style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: '#fff', outline: 'none' }} />
+                  </div>
+                  <div>
+                    <Label>Time</Label>
+                    <input type="time" value={taxReferral.consultation_time || ''}
+                      onChange={async e => {
+                        const val = e.target.value;
+                        await supabase.from('tax_referrals').update({ consultation_time: val, updated_at: new Date().toISOString() }).eq('id', taxReferral.id);
+                        setTaxReferral(r => r ? { ...r, consultation_time: val } : r);
+                      }}
+                      className="w-full px-3 py-2 rounded-lg text-sm"
+                      style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: '#fff', outline: 'none' }} />
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* Client declined */}
+            {taxReferral?.status === 'CLIENT_DECLINED' && (
+              <>
+                <div className="px-3 py-2.5 rounded-xl mb-3 text-xs" style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', color: '#FCA5A5' }}>
+                  Client declined the referral. You can resend the invitation at any time.
+                </div>
+                <button onClick={sendTaxReferral} disabled={taxReferralLoading}
+                  className="w-full py-2.5 rounded-xl text-sm font-semibold disabled:opacity-50"
+                  style={{ background: 'rgba(180,83,9,0.12)', color: '#D97706', border: '1px solid rgba(180,83,9,0.3)' }}>
+                  Resend Invitation
+                </button>
+              </>
+            )}
+
+            {/* Booked */}
+            {taxReferral?.status === 'BOOKED' && (
+              <div className="px-3 py-2.5 rounded-xl text-xs" style={{ background: 'rgba(52,211,153,0.08)', border: '1px solid rgba(52,211,153,0.2)', color: '#34D399' }}>
+                ✓ Consultation booked{taxReferral.consultation_date ? ` — ${taxReferral.consultation_date}${taxReferral.consultation_time ? ' at ' + taxReferral.consultation_time : ''}` : ''}
               </div>
             )}
           </Card>
