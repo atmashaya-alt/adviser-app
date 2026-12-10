@@ -54,6 +54,7 @@ const NAV = [
 const MORE_PAGES = [
   { to: '/fna/new',             label: 'FNA Report',  icon: '📊' },
   { to: '/leads',               label: 'Leads',       icon: '🔍' },
+  { to: '/group-schemes',       label: 'Group Schemes', icon: '🏢' },
   { to: '/claims',              label: 'Claims',       icon: '⚖️'  },
   { to: '/advisory-compliance', label: 'Compliance',  icon: '📋' },
   { to: '/consult',             label: 'Consult',      icon: '💬' },

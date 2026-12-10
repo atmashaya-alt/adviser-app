@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import ClientReadinessBrief from '../../components/ClientReadinessBrief';
+import EmployerCard from './EmployerCard';
+import QuotesConsideredCard from './QuotesConsideredCard';
 import { fmt, TimelineRow } from './shared';
 import type { Client, CaseStatus, FnaRecord } from './types';
 
@@ -78,6 +80,7 @@ export default function FnaTab({ saId, client, cs, fnaRecord }: FnaTabProps) {
             </span>
           ) : null}
         </div>
+        <TimelineRow label="Intake Pack Sent"  value={fmt(cs?.intake_pack_sent_at)}         done={!!cs?.intake_pack_sent_at} />
         <TimelineRow label="Profile Created"   value={fmt(cs?.profile_created_at)}         done={!!cs?.profile_created_at} />
         <TimelineRow label="Info Gathering"    value={fmt(cs?.info_gathering_complete_at)}  done={!!cs?.info_gathering_complete_at} />
         <TimelineRow label="FNA Started"       value={fmt(cs?.fna_started_at)}              done={!!cs?.fna_started_at} />
@@ -179,6 +182,10 @@ export default function FnaTab({ saId, client, cs, fnaRecord }: FnaTabProps) {
           )}
 
           <ClientReadinessBrief clientSaId={saId!} />
+
+          <QuotesConsideredCard fnaId={(fnaRecord as unknown as { id?: string }).id} saId={saId} />
+
+          <EmployerCard saId={saId} navigate={navigate} />
 
           <button
             onClick={() => navigate(`/fna/${fnaRecord.id}`)}

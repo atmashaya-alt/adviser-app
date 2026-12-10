@@ -48,7 +48,7 @@ export function generateGapAnalysisHTML(data: FnaData, adviserName: string, bran
   const lcNeed = data.lc_system_recommendation || 0;
   const lcPct = lcNeed > 0 ? Math.min(100, Math.round(lcHas / lcNeed * 100)) : 0;
 
-  const ipHas = (data.tip_existing_monthly_benefit || 0) + (data.pip_existing_monthly_benefit || 0) + (data.employer_group_ip || 0);
+  const ipHas = (data.tip_existing_monthly_benefit || 0) + (data.pip_existing_monthly_benefit || 0) + (data.employer_group_ip_monthly || 0);
   const ipNeed = data.ef_monthly_essential_expenses || Math.round(grossMonthly * 0.75) || 0;
   const ipPct = ipNeed > 0 ? Math.min(100, Math.round(ipHas / ipNeed * 100)) : 0;
   const ipGap = ipNeed > 0 ? Math.max(0, ipNeed - ipHas) : 0;
@@ -57,7 +57,7 @@ export function generateGapAnalysisHTML(data: FnaData, adviserName: string, bran
   const ddNeed = data.dd_system_recommendation || 0;
   const ddPct = ddNeed > 0 ? Math.min(100, Math.round(ddHas / ddNeed * 100)) : 0;
 
-  const cdHas = (data.cd_existing_cover || 0) + (data.employer_group_cd || 0);
+  const cdHas = (data.cd_existing_cover || 0) + (data.employer_group_disability_monthly || 0);
   const cdNeed = data.cd_system_recommendation || 0;
   const cdPct = cdNeed > 0 ? Math.min(100, Math.round(cdHas / cdNeed * 100)) : 0;
 
@@ -276,7 +276,7 @@ export function generateGapAnalysisHTML(data: FnaData, adviserName: string, bran
 
   const benefitCards = [
     ddNeed > 0 ? bcCard({ pct: ddPct, color: pillarColor(ddPct), barCls: ddPct < 20 ? 'r' : ddPct < 80 ? 'a' : 'g', title: 'Dread Disease', sub: 'Lump sum on diagnosis of cancer, cardiac, or neurological event.', has: ddHas, need: ddNeed, unit: 'lump', gap: Math.max(0,ddNeed-ddHas), motivation: data.dd_system_motivation }) : '',
-    ipNeed > 0 ? bcCard({ pct: ipPct, color: pillarColor(ipPct), barCls: ipPct < 20 ? 'r' : ipPct < 80 ? 'a' : 'g', title: 'Income Protection', sub: `Monthly benefit if illness or injury prevents you from working. Employer benefit: ${Rm(data.employer_group_ip||0)}.`, has: ipHas, need: ipNeed, unit: 'monthly', gap: ipGap, motivation: data.tip_system_motivation || data.pip_system_motivation }) : '',
+    ipNeed > 0 ? bcCard({ pct: ipPct, color: pillarColor(ipPct), barCls: ipPct < 20 ? 'r' : ipPct < 80 ? 'a' : 'g', title: 'Income Protection', sub: `Monthly benefit if illness or injury prevents you from working. Employer benefit: ${Rm(data.employer_group_ip_monthly||0)}.`, has: ipHas, need: ipNeed, unit: 'monthly', gap: ipGap, motivation: data.tip_system_motivation || data.pip_system_motivation }) : '',
     lcNeed > 0 ? bcCard({ pct: lcPct, color: pillarColor(lcPct), barCls: lcPct < 20 ? 'r' : lcPct < 80 ? 'a' : 'g', title: 'Life Cover', sub: 'Lump sum to your family on death — replaces income, settles bond, covers estate costs.', has: lcHas, need: lcNeed, unit: 'lump', gap: Math.max(0,lcNeed-lcHas), motivation: data.lc_system_motivation }) : '',
     cdNeed > 0 ? bcCard({ pct: cdPct, color: pillarColor(cdPct), barCls: cdPct < 20 ? 'r' : cdPct < 80 ? 'a' : 'g', title: 'Capital Disability', sub: 'Lump sum on permanent disability — clears all debt and funds lifestyle adaptation.', has: cdHas, need: cdNeed, unit: 'lump', gap: Math.max(0,cdNeed-cdHas), motivation: data.cd_system_motivation }) : '',
     estNeed > 0 ? bcCard({ pct: estPct, color: pillarColor(estPct), barCls: estPct >= 100 ? 'g' : estPct >= 50 ? 'a' : 'r', title: 'Estate Liquidity', sub: 'Cash available at death for executor fees and estate duty. No forced asset sales.', has: estHas, need: estNeed, unit: 'lump', gap: Math.max(0,estNeed-estHas), motivation: data.est_system_motivation }) : '',

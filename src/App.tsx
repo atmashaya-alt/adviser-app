@@ -17,6 +17,7 @@ const Commission                      = lazy(() => import('./pages/Commission'))
 const Ops                              = lazy(() => import('./pages/Ops'));
 const Inbox                             = lazy(() => import('./pages/Inbox'));
 const Leads                              = lazy(() => import('./pages/Leads'));
+const GroupSchemes                       = lazy(() => import('./pages/GroupSchemes'));
 const AuthRequests                        = lazy(() => import('./pages/AuthRequests'));
 const Claims                               = lazy(() => import('./pages/Claims'));
 const Compliance                            = lazy(() => import('./pages/Compliance'));
@@ -28,6 +29,7 @@ const Forum                                      = lazy(() => import('./pages/Fo
 const Counsel                                     = lazy(() => import('./pages/Counsel'));
 const FNACapture                                   = lazy(() => import('./pages/FNACapture'));
 const FNAWizard                                     = lazy(() => import('./pages/FNAWizard'));
+const RoaBuilder                                     = lazy(() => import('./pages/RoaBuilder'));
 const PublicCalc                                     = lazy(() => import('./pages/PublicCalc'));
 const AdvisoryCompliance                              = lazy(() => import('./pages/AdvisoryCompliance'));
 const AdviserTools                                     = lazy(() => import('./pages/AdviserTools'));
@@ -35,6 +37,7 @@ const PostQuote                                         = lazy(() => import('./p
 const QuoteAnalysis                                      = lazy(() => import('./pages/QuoteAnalysis'));
 const SlotManager                                         = lazy(() => import('./pages/SlotManager'));
 const UnderwritingDisclosure                               = lazy(() => import('./pages/UnderwritingDisclosure'));
+const SuggestPartner                                         = lazy(() => import('./pages/SuggestPartner'));
 
 function RouteFallback() {
   return (
@@ -97,6 +100,7 @@ export default function App() {
               <Route path="/clients/:saId/fna" element={<FNACapture />} />
               <Route path="/fna/new" element={<FNAWizard />} />
               <Route path="/fna/:id" element={<FNAWizard />} />
+              <Route path="/roa/:fnaId" element={<RoaBuilder />} />
               <Route path="/clients/:saId/disclosure/:fnaId" element={<UnderwritingDisclosure />} />
               <Route path="/clients/:saId/post-quote/:fnaId" element={<PostQuote />} />
               <Route path="/clients/:saId/quotes/:fnaId" element={<QuoteAnalysis />} />
@@ -106,6 +110,7 @@ export default function App() {
               <Route path="/ops" element={<Ops />} />
               <Route path="/inbox" element={<Inbox />} />
               <Route path="/leads" element={<Leads />} />
+              <Route path="/group-schemes" element={<GroupSchemes />} />
               <Route path="/auth-requests" element={<AuthRequests />} />
               <Route path="/claims" element={<Claims />} />
               <Route path="/compliance" element={<Compliance />} />
@@ -118,6 +123,7 @@ export default function App() {
               <Route path="/counsel" element={<Counsel />} />
               <Route path="/advisory-compliance" element={<AdvisoryCompliance />} />
               <Route path="/tools" element={<AdviserTools />} />
+              <Route path="/tools/suggest-partner" element={<SuggestPartner />} />
               <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </Route>
           )}

@@ -55,13 +55,20 @@ export default function ClientDetail() {
       const { data: { user: currentUser } } = await supabase.auth.getUser();
       if (!currentUser) { setLoading(false); return; }
       const [cRes, sRes, rRes, invPRes, invRecRes, invLogRes, fnaRes, invDiscRes, famRes] = await Promise.all([
-        supabase.from('clients').select('*').eq('sa_id_number', saId).eq('adviser_id', currentUser.id).maybeSingle(),
+        // No .eq('adviser_id', ...) here — RLS on `clients` already scopes this
+        // correctly: PRACTICE_PRINCIPAL/ADMIN see any client in the practice,
+        // everyone else only their own (see adviser_full_clients policy). An
+        // explicit adviser_id filter on top of that needlessly 404s a
+        // principal opening a client that isn't directly assigned to them —
+        // the exact bug that made this page unreachable for real practice-wide
+        // clients.
+        supabase.from('clients').select('*').eq('sa_id_number', saId).maybeSingle(),
         supabase.from('client_case_status').select('*').eq('sa_id_number', saId).single(),
         supabase.from('referral_events').select('event_type,created_at,metadata').eq('referrer_sa_id', saId).order('created_at', { ascending: false }).limit(10),
         supabase.from('investment_profiles').select('*').eq('sa_id_number', saId).maybeSingle(),
         supabase.from('investment_recommendations').select('*').eq('sa_id_number', saId).order('created_at', { ascending: false }).limit(1).maybeSingle(),
         supabase.from('investment_change_log').select('*').eq('sa_id_number', saId).order('logged_at', { ascending: false }).limit(20),
-        supabase.from('fna_records').select('id,status,current_step,adviser_signed_off,lc_existing_cover,employer_group_life,lc_adviser_recommendation,dd_existing_cover,dd_adviser_recommendation,ret_system_gap,ret_target_capital,ef_existing_liquid_savings,ef_monthly_essential_expenses,ef_months_target,est_adviser_notes,lc_adviser_motivation,dd_adviser_motivation,cd_adviser_motivation,tip_adviser_motivation,pip_adviser_motivation,inv_adviser_motivation,ret_adviser_notes,updated_at,sti_vehicles_insured,sti_buildings_insured,sti_contents_insured,sti_portables_insured,sti_total_monthly,sti_uninsured_flag,sti_underinsured_flag,sti_referral_required,health_has_gap_cover,health_gap_flag,health_uninsured_flag,gross_monthly_income,inv_tfsa_lifetime_used,tax_ra_annual_contribution,inv_total_current_value,inv_offshore_exists,inv_offshore_value_zar').eq('client_sa_id', saId).order('updated_at', { ascending: false }).limit(1).maybeSingle(),
+        supabase.from('fna_records').select('id,status,current_step,adviser_signed_off,lc_existing_cover,employer_group_life,lc_adviser_recommendation,dd_existing_cover,dd_adviser_recommendation,ret_system_gap,ret_target_capital,ef_existing_liquid_savings,ef_monthly_essential_expenses,ef_months_target,est_adviser_notes,lc_adviser_motivation,dd_adviser_motivation,cd_adviser_motivation,tip_adviser_motivation,pip_adviser_motivation,inv_adviser_motivation,ret_adviser_notes,updated_at,sti_vehicles_insured,sti_buildings_insured,sti_contents_insured,sti_portables_insured,sti_total_monthly,sti_uninsured_flag,sti_underinsured_flag,sti_referral_required,health_has_gap_cover,health_gap_flag,health_uninsured_flag,gross_monthly_income,inv_tfsa_lifetime_used,tax_ra_annual_contribution,inv_total_current_value,inv_offshore_exists,inv_offshore_value_zar,gap_analysis_sent_at').eq('client_sa_id', saId).order('updated_at', { ascending: false }).limit(1).maybeSingle(),
         supabase.from('underwriting_disclosures').select('inv_fatca_us_person,inv_crs_other_residency').eq('client_sa_id', saId).order('updated_at', { ascending: false }).limit(1).maybeSingle(),
         supabase.from('client_family_members').select('*').eq('client_sa_id', saId),
       ]);

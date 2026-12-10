@@ -50,6 +50,19 @@ export default function AdviserTools() {
             <p className="text-[10px] mt-0.5 leading-snug" style={{ color: 'rgba(255,255,255,0.35)' }}>Submitted business · doc checklists</p>
           </div>
         </button>
+
+        {/* Rewards partner referral tile */}
+        <button
+          onClick={() => navigate('/tools/suggest-partner')}
+          className="flex flex-col items-start gap-2 p-4 rounded-2xl text-left active:scale-95 transition-transform"
+          style={{ background: 'rgba(52,211,153,0.06)', border: '1px solid rgba(52,211,153,0.15)' }}
+        >
+          <span className="text-2xl leading-none">🤝</span>
+          <div>
+            <p className="text-sm font-bold" style={{ color: '#34D399' }}>Suggest a Partner</p>
+            <p className="text-[10px] mt-0.5 leading-snug" style={{ color: 'rgba(255,255,255,0.35)' }}>Refer a local business for Rewards</p>
+          </div>
+        </button>
       </div>
 
       <div className="mt-5 rounded-xl px-4 py-3"

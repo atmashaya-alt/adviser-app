@@ -4,185 +4,158 @@ import { supabase } from '../lib/supabase';
 type CounselRow = {
   id: string;
   host_adviser_id: string;
-  host_display_name: string;
   member_adviser_id: string;
-  member_display_name: string;
-  status: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'REMOVED';
-  invited_at: string;
-  responded_at: string | null;
-  message: string | null;
+  status: 'PENDING' | 'ACCEPTED' | 'DECLINED';
+  created_at: string;
+  updated_at: string;
+  member_profile?: { display_name: string | null; avatar_url: string | null };
+  host_profile?: { display_name: string | null; avatar_url: string | null };
 };
 
-type AdviserResult = {
+type AdviserSearchResult = {
   user_id: string;
-  display_name: string;
-  avatar_url?: string;
+  display_name: string | null;
+  avatar_url: string | null;
 };
 
-const MAX_MEMBERS = 5;
-const MAX_COUNSELS = 10;
-
-function Avatar({ name, url, size = 36 }: { name: string; url?: string; size?: number }) {
-  if (url) return <img src={url} alt="" className="rounded-full object-cover flex-shrink-0"
-    style={{ width: size, height: size }} />;
+function Avatar({ name, url, size = 40 }: { name: string; url?: string | null; size?: number }) {
+  if (url) {
+    return <img src={url} alt={name} className="rounded-2xl object-cover flex-shrink-0"
+      style={{ width: size, height: size, boxShadow: '0 2px 8px rgba(0,0,0,0.2)' }} />;
+  }
   return (
-    <div className="rounded-full flex items-center justify-center flex-shrink-0 font-bold text-white"
-      style={{ width: size, height: size, fontSize: size * 0.4, background: 'linear-gradient(135deg,#059669,#047857)' }}>
-      {name.charAt(0).toUpperCase()}
+    <div className="rounded-2xl flex items-center justify-center font-bold text-white flex-shrink-0"
+      style={{ width: size, height: size, fontSize: size * 0.4, background: 'linear-gradient(135deg,#059669,#047857)', boxShadow: '0 2px 8px rgba(5,150,105,0.25)' }}>
+      {(name || '?').charAt(0).toUpperCase()}
     </div>
   );
 }
 
-function StatusPill({ status }: { status: string }) {
+function StatusBadge({ status }: { status: string }) {
   const map: Record<string, { label: string; color: string }> = {
     PENDING:  { label: 'Pending',  color: '#D97706' },
-    ACCEPTED: { label: 'Active',   color: '#34D399' },
-    DECLINED: { label: 'Declined', color: '#EF4444' },
-    REMOVED:  { label: 'Removed',  color: '#4A6B5E' },
+    ACCEPTED: { label: 'Counsel',  color: '#059669' },
+    DECLINED: { label: 'Declined', color: '#DC2626' },
   };
-  const s = map[status] ?? { label: status, color: '#4A6B5E' };
+  const c = map[status] ?? { label: status, color: '#4A6B5E' };
   return (
-    <span className="text-[9px] font-bold px-2 py-0.5 rounded-full flex-shrink-0"
-      style={{ background: s.color + '20', color: s.color }}>
-      {s.label}
+    <span className="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full"
+      style={{ background: c.color + '22', color: c.color }}>
+      {c.label}
     </span>
   );
 }
 
+const MAX_MEMBERS = 5;
+const MAX_COUNSELS = 10;
+
 export default function Counsel() {
-  const [myId,   setMyId]   = useState('');
-  const [myName, setMyName] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [currentUserId, setCurrentUserId] = useState('');
+  const [loading,       setLoading]       = useState(true);
 
-  // Rows where I'm the host
-  const [myMembers, setMyMembers] = useState<CounselRow[]>([]);
-  // Rows where I'm an accepted member
-  const [myMemberships, setMyMemberships] = useState<CounselRow[]>([]);
-  // Rows where I'm the member and status is PENDING (invitations)
-  const [pendingInvites, setPendingInvites] = useState<CounselRow[]>([]);
+  // As host: advisers I invited to my counsel
+  const [myMembers,  setMyMembers]  = useState<CounselRow[]>([]);
+  // As member: counsels I belong to (accepted invitations)
+  const [myCounsels, setMyCounsels] = useState<CounselRow[]>([]);
+  // Incoming invitations I haven't responded to
+  const [incoming,   setIncoming]   = useState<CounselRow[]>([]);
 
-  // Invite sheet
-  const [showInvite,    setShowInvite]    = useState(false);
+  const [tab, setTab] = useState<'my_counsel' | 'member_of' | 'invitations'>('my_counsel');
+
+  // Add adviser search
   const [searchQuery,   setSearchQuery]   = useState('');
-  const [searchResults, setSearchResults] = useState<AdviserResult[]>([]);
+  const [searchResults, setSearchResults] = useState<AdviserSearchResult[]>([]);
   const [searching,     setSearching]     = useState(false);
-  const [inviteMsg,     setInviteMsg]     = useState('');
-  const [selected,      setSelected]      = useState<AdviserResult | null>(null);
-  const [inviting,      setInviting]      = useState(false);
-  const [inviteError,   setInviteError]   = useState('');
-
-  const [responding, setResponding] = useState<string | null>(null);
+  const [inviting,      setInviting]      = useState<string | null>(null);
+  const [showSearch,    setShowSearch]    = useState(false);
+  const [responding,    setResponding]    = useState<string | null>(null);
 
   useEffect(() => {
-    async function init() {
+    async function load() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
-      setMyId(user.id);
+      setCurrentUserId(user.id);
 
-      const { data: prof } = await supabase
-        .from('adviser_profiles')
-        .select('display_name')
-        .eq('user_id', user.id)
-        .maybeSingle();
-      const name = prof?.display_name || user.email || 'Adviser';
-      setMyName(name);
+      const { data } = await supabase
+        .from('adviser_counsel')
+        .select(`
+          *,
+          member_profile:adviser_profiles!adviser_counsel_member_adviser_id_fkey(display_name,avatar_url),
+          host_profile:adviser_profiles!adviser_counsel_host_adviser_id_fkey(display_name,avatar_url)
+        `)
+        .or(`host_adviser_id.eq.${user.id},member_adviser_id.eq.${user.id}`)
+        .order('created_at', { ascending: false });
 
-      await loadData(user.id);
+      const rows = (data as CounselRow[]) || [];
+      setMyMembers(rows.filter(r => r.host_adviser_id === user.id));
+      setMyCounsels(rows.filter(r => r.member_adviser_id === user.id && r.status === 'ACCEPTED'));
+      setIncoming(rows.filter(r => r.member_adviser_id === user.id && r.status === 'PENDING'));
       setLoading(false);
     }
-    init();
+    load();
   }, []);
 
-  async function loadData(uid: string) {
-    const { data } = await supabase
-      .from('adviser_counsel')
-      .select('*')
-      .or(`host_adviser_id.eq.${uid},member_adviser_id.eq.${uid}`)
-      .order('invited_at', { ascending: false });
-
-    const rows = (data as CounselRow[]) || [];
-    setMyMembers(rows.filter(r => r.host_adviser_id === uid && r.status !== 'DECLINED'));
-    setMyMemberships(rows.filter(r => r.member_adviser_id === uid && r.status === 'ACCEPTED'));
-    setPendingInvites(rows.filter(r => r.member_adviser_id === uid && r.status === 'PENDING'));
-  }
-
-  async function searchAdvisers(q: string) {
-    if (!q.trim()) { setSearchResults([]); return; }
+  async function searchAdvisers() {
+    if (!searchQuery.trim()) return;
     setSearching(true);
     const { data } = await supabase
       .from('adviser_profiles')
       .select('user_id,display_name,avatar_url')
-      .ilike('display_name', `%${q.trim()}%`)
-      .neq('user_id', myId)
-      .limit(8);
-    setSearchResults((data as AdviserResult[]) || []);
+      .ilike('display_name', `%${searchQuery.trim()}%`)
+      .neq('user_id', currentUserId)
+      .limit(10);
+    setSearchResults((data as AdviserSearchResult[]) || []);
     setSearching(false);
   }
 
-  async function sendInvite() {
-    if (!selected || !myId) return;
-
-    const activeMembers = myMembers.filter(r => r.status === 'ACCEPTED').length;
-    if (activeMembers >= MAX_MEMBERS) {
-      setInviteError(`Your counsel is full (max ${MAX_MEMBERS} members).`);
-      return;
+  async function invite(adviserId: string) {
+    setInviting(adviserId);
+    const { data, error } = await supabase.from('adviser_counsel').insert({
+      host_adviser_id: currentUserId,
+      member_adviser_id: adviserId,
+    }).select(`
+      *,
+      member_profile:adviser_profiles!adviser_counsel_member_adviser_id_fkey(display_name,avatar_url)
+    `).single();
+    if (!error && data) {
+      setMyMembers(prev => [data as CounselRow, ...prev]);
+      setSearchResults([]);
+      setSearchQuery('');
+      setShowSearch(false);
     }
-
-    // Check if already invited
-    const already = myMembers.find(r => r.member_adviser_id === selected.user_id);
-    if (already) {
-      setInviteError('You have already invited this adviser.');
-      return;
-    }
-
-    setInviting(true);
-    setInviteError('');
-    const { error } = await supabase.from('adviser_counsel').insert({
-      host_adviser_id: myId,
-      host_display_name: myName,
-      member_adviser_id: selected.user_id,
-      member_display_name: selected.display_name,
-      message: inviteMsg.trim() || null,
-    });
-
-    if (error) {
-      setInviteError(error.message.includes('Membership limit') ? 'This adviser already belongs to 10 counsels.' : error.message);
-      setInviting(false);
-      return;
-    }
-
-    await loadData(myId);
-    setShowInvite(false);
-    setSearchQuery(''); setSearchResults([]); setSelected(null); setInviteMsg('');
-    setInviting(false);
+    setInviting(null);
   }
 
-  async function respond(rowId: string, accept: boolean) {
-    setResponding(rowId);
-    const { error } = await supabase.from('adviser_counsel')
-      .update({ status: accept ? 'ACCEPTED' : 'DECLINED' })
-      .eq('id', rowId);
-    if (!error) await loadData(myId);
+  async function respond(id: string, accept: boolean) {
+    setResponding(id);
+    const status = accept ? 'ACCEPTED' : 'DECLINED';
+    const { data, error } = await supabase
+      .from('adviser_counsel')
+      .update({ status })
+      .eq('id', id)
+      .select(`
+        *,
+        host_profile:adviser_profiles!adviser_counsel_host_adviser_id_fkey(display_name,avatar_url)
+      `)
+      .single();
+    if (!error && data) {
+      const updated = data as CounselRow;
+      setIncoming(prev => prev.filter(r => r.id !== id));
+      if (accept) setMyCounsels(prev => [updated, ...prev]);
+    }
     setResponding(null);
   }
 
-  async function removeFromCounsel(rowId: string) {
-    await supabase.from('adviser_counsel')
-      .update({ status: 'REMOVED' })
-      .eq('id', rowId);
-    await loadData(myId);
-  }
+  const acceptedMembers = myMembers.filter(r => r.status === 'ACCEPTED');
+  const pendingMembers  = myMembers.filter(r => r.status === 'PENDING');
+  const canInviteMore   = acceptedMembers.length + pendingMembers.length < MAX_MEMBERS;
 
   const fmtDate = (iso: string) =>
     new Date(iso).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' });
 
-  const activeMembers = myMembers.filter(r => r.status === 'ACCEPTED').length;
-  const pendingMembers = myMembers.filter(r => r.status === 'PENDING').length;
-  const slots = MAX_MEMBERS - activeMembers;
-
   if (loading) return (
-    <div className="px-4 pt-6 max-w-lg mx-auto space-y-4">
-      {[1, 2, 3].map(i => <div key={i} className="card h-20 animate-pulse" />)}
+    <div className="px-4 pt-8 max-w-lg mx-auto space-y-3">
+      {Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-20 card animate-pulse" />)}
     </div>
   );
 
@@ -191,250 +164,236 @@ export default function Counsel() {
 
       {/* Header */}
       <div className="mb-5">
-        <h1 className="text-white text-xl font-bold">Counsel</h1>
+        <h1 className="text-white text-xl font-bold">My Counsel</h1>
         <p className="text-[#4A6B5E] text-xs mt-0.5 leading-relaxed">
-          Your working community. Up to {MAX_MEMBERS} advisers you trust — a commitment to collective excellence and elevated client outcomes.
+          Your working community — up to {MAX_MEMBERS} trusted advisers you collaborate with. A commitment to excellence, together.
         </p>
       </div>
 
-      {/* Social contract banner */}
-      <div className="rounded-2xl p-4 mb-6"
-        style={{ background: 'linear-gradient(135deg, rgba(201,169,110,0.08) 0%, rgba(5,150,105,0.05) 100%)', border: '1px solid rgba(201,169,110,0.18)' }}>
-        <div className="text-[9px] font-bold uppercase tracking-widest mb-1" style={{ color: '#C9A96E' }}>
-          Social Contract
-        </div>
-        <p className="text-[10px] leading-relaxed" style={{ color: 'rgba(255,255,255,0.5)' }}>
-          Every adviser in your counsel is a reflection of your standard. Counsel is built on a shared commitment to excellence — for clients, for the profession, and for each other. Choose those whose work you would stand behind.
-        </p>
-      </div>
-
-      {/* ── My Counsel (as host) ─────────────────────────────── */}
-      <div className="mb-6">
-        <div className="flex items-center justify-between mb-3">
-          <div>
-            <div className="text-white font-bold text-sm">My Counsel</div>
-            <div className="text-[10px] text-[#4A6B5E] mt-0.5">
-              {activeMembers}/{MAX_MEMBERS} members {pendingMembers > 0 ? `· ${pendingMembers} pending` : ''}
-            </div>
-          </div>
-          {slots > 0 && (
-            <button onClick={() => setShowInvite(true)}
-              className="text-[11px] font-bold px-3 py-1.5 rounded-full transition-colors"
-              style={{ background: 'rgba(52,211,153,0.12)', color: '#34D399', border: '1px solid rgba(52,211,153,0.2)' }}>
-              + Invite
-            </button>
-          )}
-        </div>
-
-        {/* Member slots */}
-        <div className="space-y-2">
-          {myMembers.length === 0 ? (
-            <div className="card p-6 text-center">
-              <div className="text-2xl mb-2">🤝</div>
-              <div className="text-white text-sm font-semibold mb-1">Your counsel is empty</div>
-              <div className="text-[#4A6B5E] text-xs leading-relaxed">
-                Invite advisers you trust to form your community of practice.
-              </div>
-            </div>
-          ) : (
-            myMembers.map(row => (
-              <div key={row.id} className="card p-4">
-                <div className="flex items-center gap-3">
-                  <Avatar name={row.member_display_name} size={40} />
-                  <div className="flex-1 min-w-0">
-                    <div className="text-white font-semibold text-sm truncate">{row.member_display_name}</div>
-                    <div className="text-[10px] text-[#4A6B5E] mt-0.5">
-                      {row.status === 'ACCEPTED' ? `Member since ${fmtDate(row.responded_at!)}` :
-                       row.status === 'PENDING'  ? `Invited ${fmtDate(row.invited_at)}` :
-                       row.status === 'REMOVED'  ? 'Removed' : ''}
-                    </div>
-                    {row.message && (
-                      <div className="text-[9px] mt-1 italic" style={{ color: 'rgba(255,255,255,0.3)' }}>"{row.message}"</div>
-                    )}
-                  </div>
-                  <div className="flex flex-col items-end gap-1.5 flex-shrink-0">
-                    <StatusPill status={row.status} />
-                    {row.status === 'ACCEPTED' && (
-                      <button onClick={() => removeFromCounsel(row.id)}
-                        className="text-[9px] text-[#EF4444] opacity-60 hover:opacity-100 transition-opacity">
-                        Remove
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-
-        {/* Empty slots */}
-        {Array.from({ length: Math.max(0, MAX_MEMBERS - myMembers.filter(r => r.status !== 'REMOVED').length) }).map((_, i) => (
-          <div key={i} className="rounded-2xl p-4 mt-2 flex items-center gap-3"
-            style={{ border: '1px dashed rgba(255,255,255,0.08)' }}>
-            <div className="w-10 h-10 rounded-full flex-shrink-0"
-              style={{ background: 'rgba(255,255,255,0.04)', border: '1px dashed rgba(255,255,255,0.10)' }} />
-            <div className="text-[10px] text-[#4A6B5E]">Empty slot</div>
+      {/* Stats strip */}
+      <div className="grid grid-cols-3 gap-2 mb-5">
+        {[
+          { label: 'My members',   value: `${acceptedMembers.length}/${MAX_MEMBERS}`, sub: 'in my counsel' },
+          { label: 'Member of',    value: myCounsels.length,                           sub: `of ${MAX_COUNSELS} max` },
+          { label: 'Invitations',  value: incoming.length,                              sub: 'awaiting response' },
+        ].map(({ label, value, sub }) => (
+          <div key={label} className="card p-3 text-center">
+            <div className="text-white font-black text-xl leading-none">{value}</div>
+            <div className="text-[#4A6B5E] text-[9px] font-bold uppercase tracking-wide mt-1">{label}</div>
+            <div className="text-[#4A6B5E] text-[9px] mt-0.5">{sub}</div>
           </div>
         ))}
       </div>
 
-      {/* ── Pending invitations (me as member) ──────────────── */}
-      {pendingInvites.length > 0 && (
-        <div className="mb-6">
-          <div className="text-white font-bold text-sm mb-3">
-            Pending Invitations
-            <span className="ml-2 text-[10px] font-bold px-2 py-0.5 rounded-full"
-              style={{ background: 'rgba(217,119,6,0.2)', color: '#D97706' }}>
-              {pendingInvites.length}
-            </span>
-          </div>
-          <div className="space-y-2">
-            {pendingInvites.map(row => (
-              <div key={row.id} className="card p-4"
-                style={{ border: '1px solid rgba(201,169,110,0.2)' }}>
-                <div className="flex items-start gap-3 mb-3">
-                  <Avatar name={row.host_display_name} size={40} />
-                  <div className="flex-1 min-w-0">
-                    <div className="text-white font-semibold text-sm">{row.host_display_name}</div>
-                    <div className="text-[10px] text-[#4A6B5E]">
-                      Invited you to their counsel · {fmtDate(row.invited_at)}
-                    </div>
-                    {row.message && (
-                      <div className="text-[10px] mt-1.5 leading-snug italic rounded-xl px-2.5 py-2"
-                        style={{ background: 'rgba(255,255,255,0.04)', color: 'rgba(255,255,255,0.5)' }}>
-                        "{row.message}"
-                      </div>
-                    )}
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => respond(row.id, false)}
-                    disabled={responding === row.id}
-                    className="flex-1 py-2 rounded-xl text-xs font-bold border border-[#2D4A3E] text-[#4A6B5E] hover:text-white hover:border-white/20 transition-colors disabled:opacity-40">
-                    Decline
-                  </button>
-                  <button
-                    onClick={() => respond(row.id, true)}
-                    disabled={responding === row.id || myMemberships.length >= MAX_COUNSELS}
-                    className="flex-1 py-2 rounded-xl text-xs font-bold bg-[#059669] text-white hover:bg-[#047857] transition-colors disabled:opacity-40">
-                    {responding === row.id ? 'Responding…' : 'Accept'}
-                  </button>
-                </div>
-                {myMemberships.length >= MAX_COUNSELS && (
-                  <div className="text-[9px] text-[#EF4444] mt-2 text-center">
-                    You've reached the {MAX_COUNSELS}-counsel limit and cannot accept new invitations.
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      {/* Tabs */}
+      <div className="flex gap-2 mb-5">
+        {([
+          { key: 'my_counsel',  label: 'My Counsel' },
+          { key: 'member_of',   label: 'Member Of' },
+          { key: 'invitations', label: `Invitations${incoming.length > 0 ? ` (${incoming.length})` : ''}` },
+        ] as const).map(({ key, label }) => (
+          <button key={key} onClick={() => setTab(key)}
+            className="flex-1 py-2 rounded-xl text-[11px] font-bold transition-colors"
+            style={{
+              background: tab === key ? '#059669' : 'rgba(255,255,255,0.05)',
+              color: tab === key ? '#fff' : '#4A6B5E',
+            }}>
+            {label}
+          </button>
+        ))}
+      </div>
 
-      {/* ── My Memberships (me as member, accepted) ──────────── */}
-      {myMemberships.length > 0 && (
-        <div className="mb-6">
-          <div className="text-white font-bold text-sm mb-1">Counsels I Belong To</div>
-          <div className="text-[10px] text-[#4A6B5E] mb-3">
-            {myMemberships.length}/{MAX_COUNSELS} memberships
+      {/* ── My Counsel tab ──────────────────────────────────────────────── */}
+      {tab === 'my_counsel' && (
+        <div>
+          {/* Social contract */}
+          <div className="rounded-2xl px-4 py-3 mb-4" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
+            <p className="text-[9.5px] leading-relaxed font-semibold" style={{ color: 'rgba(255,255,255,0.3)' }}>
+              Your counsel is a commitment. The advisers you invite become part of your professional inner circle — a social contract to excellence that lifts every client you collectively serve. Choose people whose standard matches your own.
+            </p>
           </div>
-          <div className="space-y-2">
-            {myMemberships.map(row => (
-              <div key={row.id} className="card p-4 flex items-center gap-3">
-                <Avatar name={row.host_display_name} size={40} />
-                <div className="flex-1 min-w-0">
-                  <div className="text-white font-semibold text-sm truncate">{row.host_display_name}'s Counsel</div>
-                  <div className="text-[10px] text-[#4A6B5E] mt-0.5">
-                    Joined {fmtDate(row.responded_at ?? row.invited_at)}
-                  </div>
-                </div>
-                <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: '#34D399' }} />
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
 
-      {/* ── Invite bottom sheet ───────────────────────────────── */}
-      {showInvite && (
-        <>
-          <div className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm" onClick={() => { setShowInvite(false); setSearchQuery(''); setSearchResults([]); setSelected(null); setInviteMsg(''); setInviteError(''); }} />
-          <div className="fixed bottom-0 left-0 right-0 z-50 rounded-t-3xl px-5 pt-4 pb-10 max-h-[85vh] overflow-y-auto"
-            style={{ background: '#0A1A12', borderTop: '1px solid rgba(255,255,255,0.09)', boxShadow: '0 -12px 48px rgba(0,0,0,0.6)' }}>
-            <div className="w-8 h-1 rounded-full mx-auto mb-4" style={{ background: 'rgba(255,255,255,0.15)' }} />
+          {canInviteMore && (
+            <button onClick={() => setShowSearch(s => !s)}
+              className="w-full py-2.5 rounded-2xl text-sm font-bold mb-4 transition-colors"
+              style={{ background: showSearch ? 'rgba(5,150,105,0.15)' : 'linear-gradient(135deg,#059669,#047857)', color: '#fff', border: showSearch ? '1px solid rgba(5,150,105,0.4)' : 'none' }}>
+              {showSearch ? 'Cancel' : `+ Invite to Counsel (${MAX_MEMBERS - acceptedMembers.length - pendingMembers.length} spots left)`}
+            </button>
+          )}
 
-            {selected ? (
-              /* Step 2: Compose invitation */
-              <div>
-                <button onClick={() => setSelected(null)}
-                  className="text-[#4A6B5E] text-xs mb-3 hover:text-white transition-colors">← Back to search</button>
-                <div className="text-white font-bold text-base mb-1">Invite {selected.display_name}</div>
-                <p className="text-[#4A6B5E] text-xs mb-4 leading-relaxed">
-                  A counsel invitation is a professional commitment. Add a message to explain why you'd like them in your community.
-                </p>
-                <div className="flex items-center gap-3 card p-3 mb-4">
-                  <Avatar name={selected.display_name} url={selected.avatar_url} size={44} />
-                  <div>
-                    <div className="text-white font-semibold text-sm">{selected.display_name}</div>
-                    <div className="text-[10px] text-[#4A6B5E]">Partridg3 Adviser</div>
-                  </div>
-                </div>
-                <div className="space-y-3">
-                  <div>
-                    <label className="label block mb-1.5">Invitation Message (optional)</label>
-                    <textarea rows={3} value={inviteMsg} onChange={e => setInviteMsg(e.target.value)}
-                      placeholder="Why I'd like you in my counsel…"
-                      className="w-full bg-[#0A2318] border border-[#2D4A3E] rounded-xl px-3 py-2.5 text-sm text-white placeholder-[#4A6B5E] focus:outline-none focus:border-[#059669] resize-none leading-relaxed" />
-                  </div>
-                  {inviteError && (
-                    <div className="text-[11px] text-[#EF4444] text-center">{inviteError}</div>
-                  )}
-                  <button onClick={sendInvite} disabled={inviting}
-                    className="w-full py-3 rounded-2xl text-sm font-bold bg-[#059669] text-white disabled:opacity-40 hover:bg-[#047857] transition-colors">
-                    {inviting ? 'Sending…' : 'Send Invitation'}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              /* Step 1: Search */
-              <div>
-                <div className="text-white font-bold text-base mb-1">Invite to Counsel</div>
-                <p className="text-[#4A6B5E] text-xs mb-4 leading-relaxed">
-                  Search for an adviser on the platform. You have {slots} slot{slots !== 1 ? 's' : ''} remaining.
-                </p>
+          {!canInviteMore && (
+            <div className="rounded-xl px-3 py-2.5 mb-4 text-center" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
+              <span className="text-[10px]" style={{ color: '#4A6B5E' }}>Counsel is full — {MAX_MEMBERS} of {MAX_MEMBERS} seats filled</span>
+            </div>
+          )}
+
+          {showSearch && (
+            <div className="card p-4 mb-4 space-y-2.5">
+              <div className="flex gap-2">
                 <input
                   type="text"
                   value={searchQuery}
-                  onChange={e => { setSearchQuery(e.target.value); searchAdvisers(e.target.value); }}
-                  placeholder="Search by adviser name…"
-                  className="w-full bg-[#0A2318] border border-[#2D4A3E] rounded-xl px-3 py-2.5 text-sm text-white placeholder-[#4A6B5E] focus:outline-none focus:border-[#059669] mb-3"
+                  onChange={e => setSearchQuery(e.target.value)}
+                  onKeyDown={e => e.key === 'Enter' && searchAdvisers()}
+                  placeholder="Search adviser by name…"
+                  className="flex-1 bg-[#0A1A12] border border-[#2D4A3E] rounded-xl px-3 py-2 text-xs text-white placeholder-[#4A6B5E] focus:outline-none focus:border-[#059669]"
                 />
-                {searching ? (
-                  <div className="text-center py-4">
-                    <div className="w-5 h-5 border-2 border-[#059669] border-t-transparent rounded-full animate-spin mx-auto" />
-                  </div>
-                ) : searchResults.length > 0 ? (
-                  <div className="space-y-2">
-                    {searchResults.map(r => (
-                      <button key={r.user_id} onClick={() => setSelected(r)}
-                        className="w-full card p-3 flex items-center gap-3 text-left hover:border-[#059669]/30 transition-colors">
-                        <Avatar name={r.display_name} url={r.avatar_url} size={38} />
-                        <div className="flex-1 min-w-0">
-                          <div className="text-white font-semibold text-sm truncate">{r.display_name}</div>
-                          <div className="text-[10px] text-[#4A6B5E]">Partridg3 Adviser</div>
-                        </div>
-                        <span className="text-[#34D399] text-xs flex-shrink-0">Invite →</span>
-                      </button>
-                    ))}
-                  </div>
-                ) : searchQuery.length > 0 && !searching ? (
-                  <div className="text-center py-4 text-[#4A6B5E] text-xs">No advisers found for "{searchQuery}"</div>
-                ) : null}
+                <button onClick={searchAdvisers} disabled={searching || !searchQuery.trim()}
+                  className="px-3 py-2 bg-[#059669] rounded-xl text-xs font-bold text-white disabled:opacity-40">
+                  {searching ? '…' : 'Search'}
+                </button>
               </div>
-            )}
+              {searchResults.map(r => {
+                const alreadyInvited = myMembers.some(m => m.member_adviser_id === r.user_id);
+                return (
+                  <div key={r.user_id} className="flex items-center gap-3">
+                    <Avatar name={r.display_name || '?'} url={r.avatar_url} size={36} />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-white text-xs font-semibold truncate">{r.display_name || 'Unknown adviser'}</div>
+                    </div>
+                    <button
+                      onClick={() => invite(r.user_id)}
+                      disabled={alreadyInvited || inviting === r.user_id}
+                      className="text-[10px] px-2.5 py-1 rounded-lg font-bold transition-colors disabled:opacity-40"
+                      style={{ background: alreadyInvited ? 'transparent' : 'rgba(5,150,105,0.2)', color: alreadyInvited ? '#4A6B5E' : '#34D399', border: `1px solid ${alreadyInvited ? 'rgba(255,255,255,0.08)' : 'rgba(52,211,153,0.3)'}` }}>
+                      {alreadyInvited ? 'Invited' : inviting === r.user_id ? 'Inviting…' : 'Invite'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {myMembers.length === 0 ? (
+            <div className="card p-10 text-center">
+              <div className="text-3xl mb-3">🤝</div>
+              <div className="text-white font-semibold text-sm mb-1">Build your counsel</div>
+              <div className="text-[#4A6B5E] text-xs leading-relaxed">
+                Search for advisers on the platform and invite them to your counsel. Up to {MAX_MEMBERS} members.
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {myMembers.map(r => (
+                <div key={r.id} className="card p-4 flex items-center gap-3">
+                  <Avatar
+                    name={(r.member_profile as { display_name: string | null } | undefined)?.display_name || '?'}
+                    url={(r.member_profile as { avatar_url: string | null } | undefined)?.avatar_url}
+                    size={42}
+                  />
+                  <div className="flex-1 min-w-0">
+                    <div className="text-white text-sm font-semibold truncate">
+                      {(r.member_profile as { display_name: string | null } | undefined)?.display_name || 'Adviser'}
+                    </div>
+                    <div className="text-[10px] mt-0.5" style={{ color: '#4A6B5E' }}>Invited {fmtDate(r.created_at)}</div>
+                  </div>
+                  <StatusBadge status={r.status} />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── Member Of tab ────────────────────────────────────────────────── */}
+      {tab === 'member_of' && (
+        <div>
+          <div className="rounded-2xl px-4 py-3 mb-4" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
+            <p className="text-[9.5px] leading-relaxed" style={{ color: 'rgba(255,255,255,0.3)' }}>
+              These advisers have invited you into their counsel. Being part of someone's inner circle is a responsibility — show up, contribute, and hold the standard.
+            </p>
           </div>
-        </>
+
+          {myCounsels.length === 0 ? (
+            <div className="card p-10 text-center">
+              <div className="text-3xl mb-3">🌱</div>
+              <div className="text-white font-semibold text-sm mb-1">Not yet a member</div>
+              <div className="text-[#4A6B5E] text-xs leading-relaxed">
+                When another adviser invites you to their counsel and you accept, they appear here.
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {myCounsels.map(r => (
+                <div key={r.id} className="card p-4 flex items-center gap-3">
+                  <Avatar
+                    name={(r.host_profile as { display_name: string | null } | undefined)?.display_name || '?'}
+                    url={(r.host_profile as { avatar_url: string | null } | undefined)?.avatar_url}
+                    size={42}
+                  />
+                  <div className="flex-1 min-w-0">
+                    <div className="text-white text-sm font-semibold truncate">
+                      {(r.host_profile as { display_name: string | null } | undefined)?.display_name || 'Adviser'}
+                    </div>
+                    <div className="text-[10px] mt-0.5" style={{ color: '#4A6B5E' }}>Joined {fmtDate(r.updated_at)}</div>
+                  </div>
+                  <StatusBadge status="ACCEPTED" />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── Invitations tab ──────────────────────────────────────────────── */}
+      {tab === 'invitations' && (
+        <div>
+          {incoming.length === 0 ? (
+            <div className="card p-10 text-center">
+              <div className="text-3xl mb-3">📬</div>
+              <div className="text-white font-semibold text-sm mb-1">No pending invitations</div>
+              <div className="text-[#4A6B5E] text-xs leading-relaxed">
+                When another adviser invites you to their counsel, it will appear here.
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {incoming.map(r => (
+                <div key={r.id} className="card p-4">
+                  <div className="flex items-center gap-3 mb-3">
+                    <Avatar
+                      name={(r.host_profile as { display_name: string | null } | undefined)?.display_name || '?'}
+                      url={(r.host_profile as { avatar_url: string | null } | undefined)?.avatar_url}
+                      size={42}
+                    />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-white text-sm font-semibold truncate">
+                        {(r.host_profile as { display_name: string | null } | undefined)?.display_name || 'An adviser'}
+                      </div>
+                      <div className="text-[10px] mt-0.5" style={{ color: '#4A6B5E' }}>
+                        Invited you to their counsel · {fmtDate(r.created_at)}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="rounded-xl px-3 py-2.5 mb-3" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
+                    <p className="text-[9.5px] leading-relaxed" style={{ color: 'rgba(255,255,255,0.35)' }}>
+                      Accepting means committing to a standard of excellence. You may belong to a maximum of {MAX_COUNSELS} counsels in total.
+                    </p>
+                    {myCounsels.length >= MAX_COUNSELS && (
+                      <p className="text-[9.5px] mt-1.5 font-semibold" style={{ color: '#D97706' }}>
+                        You are already in {MAX_COUNSELS} counsels — the maximum. Decline this or leave another to accept.
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => respond(r.id, false)}
+                      disabled={responding === r.id}
+                      className="flex-1 py-2 rounded-xl text-xs font-bold border border-[#2D4A3E] text-[#4A6B5E] hover:text-white transition-colors disabled:opacity-40">
+                      Decline
+                    </button>
+                    <button
+                      onClick={() => respond(r.id, true)}
+                      disabled={responding === r.id || myCounsels.length >= MAX_COUNSELS}
+                      className="flex-1 py-2 bg-[#059669] rounded-xl text-xs font-bold text-white hover:bg-[#047857] transition-colors disabled:opacity-40">
+                      {responding === r.id ? 'Saving…' : 'Accept'}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

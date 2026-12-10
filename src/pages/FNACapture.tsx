@@ -137,8 +137,8 @@ export default function FNACapture() {
         setDependants(row.number_of_dependants || 0);
         setMedicalAidMembers(row.medical_aid_members || 0);
         setGrpLife(row.employer_group_life || 0);
-        setGrpCd(row.employer_group_cd || 0);
-        setGrpIp(row.employer_group_ip || 0);
+        setGrpCd(row.employer_group_disability_monthly || 0);
+        setGrpIp(row.employer_group_ip_monthly || 0);
         setGrpFuneral(row.employer_group_funeral || 0);
         setLcExisting(row.lc_existing_cover || 0);
         setDdExisting(row.dd_existing_cover || 0);
@@ -173,8 +173,8 @@ export default function FNACapture() {
       // number_of_dependants:   dependants,
       medical_aid_members:       medicalAidMembers,
       employer_group_life:       grpLife,
-      // employer_group_cd:      grpCd,
-      // employer_group_ip:      grpIp,
+      // employer_group_disability_monthly:      grpCd,
+      // employer_group_ip_monthly:      grpIp,
       // employer_group_funeral: grpFuneral,
       lc_existing_cover:         lcExisting,
       dd_existing_cover:         ddExisting,

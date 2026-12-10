@@ -65,10 +65,12 @@ export type FnaRecord = {
   inv_total_current_value: number;
   inv_offshore_exists: boolean | null;
   inv_offshore_value_zar: number | null;
+  gap_analysis_sent_at: string | null;
 };
 
 export type CaseStatus = {
   current_stage?: string; policy_number?: string; underwriting_notes?: string;
+  intake_pack_sent_at?: string;
   profile_created_at?: string; info_gathering_complete_at?: string;
   fna_started_at?: string; fna_complete_at?: string;
   quotes_requested_at?: string; quotes_received_at?: string;

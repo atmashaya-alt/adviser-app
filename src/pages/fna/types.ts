@@ -39,8 +39,8 @@ export interface FnaData {
   income_type: 'SALARIED' | 'SELF_EMPLOYED' | 'MIXED';
   client_age: number;
   employer_group_life: number;
-  employer_group_ip: number;
-  employer_group_cd: number;
+  employer_group_ip_monthly: number;
+  employer_group_disability_monthly: number;
   employer_group_funeral: number;
   medical_aid_members: number;
 
@@ -253,7 +253,7 @@ export interface FnaData {
 export const DEFAULT_DATA: FnaData = {
   client_sa_id: '', client_name: '', tax_year: '2026/27', status: 'DRAFT', current_step: 0,
   gross_monthly_income: 0, income_type: 'SALARIED', client_age: 35,
-  employer_group_life: 0, employer_group_ip: 0, employer_group_cd: 0, employer_group_funeral: 0, medical_aid_members: 0,
+  employer_group_life: 0, employer_group_ip_monthly: 0, employer_group_disability_monthly: 0, employer_group_funeral: 0, medical_aid_members: 0,
   lc_quote_ref: '',
   lc_existing_cover: 0, lc_outstanding_bond: 0, lc_other_debt: 0,
   lc_income_need_pct: 75, lc_real_return_rate: 4.5, lc_years_to_retirement: 30,
@@ -348,8 +348,8 @@ export const AUDIT_FIELDS: Record<string, string> = {
   income_type:                      'Income Type',
   client_age:                       'Age',
   employer_group_life:    'Group Life Cover',
-  employer_group_ip:      'Group IP Monthly Benefit',
-  employer_group_cd:      'Group Capital Disability (Lump Sum)',
+  employer_group_ip_monthly:      'Group IP Monthly Benefit',
+  employer_group_disability_monthly:      'Group Capital Disability (Lump Sum)',
   employer_group_funeral: 'Group Funeral Benefit',
   medical_aid_members:              'Medical Aid Members',
   marital_status:                   'Marital Status',

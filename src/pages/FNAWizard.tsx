@@ -16,6 +16,7 @@ import {
 } from './fna/types';
 import { generateGapAnalysisHTML } from '../lib/fnaReport';
 import { Card, Label, MoneyInput, NumInput, Textarea, GapTable } from '../components/fna/FnaInputs';
+import PrioritiesReadout from './client-detail/PrioritiesReadout';
 
 function parseSaId(id: string): { dob: string; age: number } | null {
   if (!/^\d{13}$/.test(id)) return null;
@@ -69,6 +70,12 @@ export default function FNAWizard() {
   const [taxReferralLoading, setTaxReferralLoading] = useState(false);
   const [taxPractitioners, setTaxPractitioners] = useState<{ id: string; full_name: string; city: string; province: string }[]>([]);
   const [selectedPractitionerId, setSelectedPractitionerId] = useState('');
+  const [releasing, setReleasing] = useState(false);
+  const [confirmRelease, setConfirmRelease] = useState(false);
+  const [releaseResult, setReleaseResult] = useState<
+    { ok: true; alreadyActivated: boolean; linkSent: boolean; link?: string; sentTo: string; expiresAt: string; notes: string[] }
+    | { ok: false; msg: string } | null
+  >(null);
   const saveTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Prevent auto-save from firing before the existing record has loaded from DB
   const [loaded, setLoaded] = useState(!id);
@@ -125,6 +132,47 @@ export default function FNAWizard() {
     }).select('id,status,consultation_date,consultation_time,created_at').single();
     if (!error && r) setWillsReferral(r);
     setWillsReferralLoading(false);
+  }
+
+  // Issue a portal activation invite to the client. The server generates a
+  // single-use 48h token, delivers the link only to the contact on file, and
+  // stamps gap_analysis_sent_at + the journey. No login exists until the
+  // client confirms their ID and sets a password on the /activate page.
+  async function releaseToPortal() {
+    if (!data.client_sa_id) return;
+    setConfirmRelease(false);
+    setReleasing(true);
+    setReleaseResult(null);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error('Not signed in');
+      const res = await fetch(
+        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/client-portal-release`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+          body: JSON.stringify({ sa_id_number: data.client_sa_id }),
+        },
+      );
+      const json = await res.json();
+      if (!res.ok || !json.ok) throw new Error(json.error || `Release failed (${res.status})`);
+      if (!data.gap_analysis_sent_at && json.gap_analysis_sent) {
+        setF('gap_analysis_sent_at', new Date().toISOString());
+      }
+      setReleaseResult({
+        ok: true,
+        alreadyActivated: !!json.already_activated,
+        linkSent: !!json.link_sent,
+        link: json.activation_link,
+        sentTo: json.sent_to_masked || '',
+        expiresAt: json.invite_expires_at || '',
+        notes: Array.isArray(json.notes) ? json.notes : [],
+      });
+    } catch (e) {
+      setReleaseResult({ ok: false, msg: (e as Error).message });
+    } finally {
+      setReleasing(false);
+    }
   }
 
   // Load tax practitioner referral for this FNA
@@ -429,7 +477,7 @@ export default function FNAWizard() {
       grossAnnual: tax.grossAnnual,
       yearsToRetirement: cdYears,
       realReturnRate: data.lc_real_return_rate / 100,
-      existingPermanentIPMonthly: (data.pip_existing_monthly_benefit ?? 0) + (data.employer_group_ip ?? 0),
+      existingPermanentIPMonthly: (data.pip_existing_monthly_benefit ?? 0) + (data.employer_group_ip_monthly ?? 0),
       adaptationMonths: data.cd_adaptation_months,
     });
     setF('cd_system_recommendation', r.amount);
@@ -438,14 +486,14 @@ export default function FNAWizard() {
   }
 
   function runTIPCalc() {
-    const r = calcIncomeProtection(data.gross_monthly_income, data.tip_existing_monthly_benefit + data.employer_group_ip, 'income protection');
+    const r = calcIncomeProtection(data.gross_monthly_income, data.tip_existing_monthly_benefit + data.employer_group_ip_monthly, 'income protection');
     setF('tip_system_recommendation', r.amount);
     setF('tip_system_motivation', r.motivation);
     if (data.tip_adviser_recommendation === null) setF('tip_adviser_recommendation', r.amount);
   }
 
   function runPIPCalc() {
-    const r = calcIncomeProtection(data.gross_monthly_income, data.pip_existing_monthly_benefit + data.employer_group_ip, 'income protection');
+    const r = calcIncomeProtection(data.gross_monthly_income, data.pip_existing_monthly_benefit + data.employer_group_ip_monthly, 'income protection');
     setF('pip_system_recommendation', r.amount);
     setF('pip_system_motivation', r.motivation);
     if (data.pip_adviser_recommendation === null) setF('pip_adviser_recommendation', r.amount);
@@ -550,14 +598,14 @@ export default function FNAWizard() {
     runPIPCalc();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tax?.grossAnnual, data.cd_outstanding_debt, data.cd_adaptation_months,
-      data.pip_existing_monthly_benefit, data.employer_group_ip, loaded]);
+      data.pip_existing_monthly_benefit, data.employer_group_ip_monthly, loaded]);
 
   // Auto-reactive: Temporary Income Protection
   useEffect(() => {
     if (!loaded || !data.gross_monthly_income) return;
     runTIPCalc();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data.gross_monthly_income, data.tip_existing_monthly_benefit, data.employer_group_ip, loaded]);
+  }, [data.gross_monthly_income, data.tip_existing_monthly_benefit, data.employer_group_ip_monthly, loaded]);
 
   // Auto-reactive: Emergency Fund
   useEffect(() => {
@@ -569,10 +617,10 @@ export default function FNAWizard() {
   // Smart auto-detect: dd_ip_in_place from existing IP data
   useEffect(() => {
     if (!loaded) return;
-    const hasIP = data.tip_existing_monthly_benefit > 0 || data.pip_existing_monthly_benefit > 0 || data.employer_group_ip > 0;
+    const hasIP = data.tip_existing_monthly_benefit > 0 || data.pip_existing_monthly_benefit > 0 || data.employer_group_ip_monthly > 0;
     if (hasIP && !data.dd_ip_in_place) setF('dd_ip_in_place', true);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data.tip_existing_monthly_benefit, data.pip_existing_monthly_benefit, data.employer_group_ip, loaded]);
+  }, [data.tip_existing_monthly_benefit, data.pip_existing_monthly_benefit, data.employer_group_ip_monthly, loaded]);
 
   // Re-run estate calc whenever income changes (marginal rate affects CGT)
   useEffect(() => {
@@ -817,8 +865,8 @@ export default function FNAWizard() {
           </p>
           <div className="grid grid-cols-2 gap-4">
             <MoneyInput label="Group Life Cover (R lump sum)" value={data.employer_group_life} onChange={v => setF('employer_group_life', v)} />
-            <MoneyInput label="Group Capital Disability (R lump sum)" value={data.employer_group_cd} onChange={v => setF('employer_group_cd', v)} />
-            <MoneyInput label="Group IP Monthly Benefit (R/month)" value={data.employer_group_ip} onChange={v => setF('employer_group_ip', v)} />
+            <MoneyInput label="Group Capital Disability (R lump sum)" value={data.employer_group_disability_monthly} onChange={v => setF('employer_group_disability_monthly', v)} />
+            <MoneyInput label="Group IP Monthly Benefit (R/month)" value={data.employer_group_ip_monthly} onChange={v => setF('employer_group_ip_monthly', v)} />
             <MoneyInput label="Group Funeral Benefit (R lump sum)" value={data.employer_group_funeral} onChange={v => setF('employer_group_funeral', v)} />
           </div>
         </Card>
@@ -1483,8 +1531,8 @@ export default function FNAWizard() {
           <h3 className="text-sm font-semibold text-white mb-4">Employer Group Benefits (reduces need)</h3>
           <div className="grid grid-cols-3 gap-4">
             <MoneyInput label="Group Life Cover (R lump sum)" value={data.employer_group_life} onChange={v => setF('employer_group_life', v)} />
-            <MoneyInput label="Group Capital Disability (R lump sum)" value={data.employer_group_cd} onChange={v => setF('employer_group_cd', v)} />
-            <MoneyInput label="Group IP Benefit (R/month)" value={data.employer_group_ip} onChange={v => setF('employer_group_ip', v)} />
+            <MoneyInput label="Group Capital Disability (R lump sum)" value={data.employer_group_disability_monthly} onChange={v => setF('employer_group_disability_monthly', v)} />
+            <MoneyInput label="Group IP Benefit (R/month)" value={data.employer_group_ip_monthly} onChange={v => setF('employer_group_ip_monthly', v)} />
           </div>
         </Card>
         <Card>
@@ -1618,7 +1666,7 @@ export default function FNAWizard() {
           </Card>
           {data.cd_system_recommendation !== null && (
             <GapTable
-              clientHas={(data.cd_existing_cover || 0) + (data.employer_group_cd || 0)}
+              clientHas={(data.cd_existing_cover || 0) + (data.employer_group_disability_monthly || 0)}
               systemRec={data.cd_system_recommendation}
               systemMotivation={data.cd_system_motivation}
               adviserRec={data.cd_adviser_recommendation}
@@ -1702,12 +1750,12 @@ export default function FNAWizard() {
             )}
           </div>
           <p className="mt-4 text-xs" style={{ color: 'rgba(255,255,255,0.35)' }}>
-            75% income cap applies across all IP policies combined. Employer group IP of {fmt(data.employer_group_ip)}/month is included.
+            75% income cap applies across all IP policies combined. Employer group IP of {fmt(data.employer_group_ip_monthly)}/month is included.
           </p>
         </Card>
         {systemRec !== null && (
           <GapTable
-            clientHas={existing + data.employer_group_ip}
+            clientHas={existing + data.employer_group_ip_monthly}
             systemRec={systemRec}
             systemMotivation={sysMotivation}
             adviserRec={adviserRec}
@@ -3702,7 +3750,7 @@ export default function FNAWizard() {
         key: 'cd',
         label: 'Capital Disability',
         icon: '♿',
-        has:  (data.cd_existing_cover || 0) + (data.employer_group_cd || 0),
+        has:  (data.cd_existing_cover || 0) + (data.employer_group_disability_monthly || 0),
         rec:  data.cd_adviser_recommendation,
         motivation: data.cd_adviser_motivation,
         urgency: 1.2,
@@ -3783,7 +3831,7 @@ export default function FNAWizard() {
     const assumptionFlags: { label: string; detail: string; severity: 'warn' | 'info' }[] = [];
     if (!data.employer_group_life)
       assumptionFlags.push({ label: 'Group life not confirmed', detail: 'Employer group life assumed zero. Confirm with client\'s HR or payslip.', severity: 'warn' });
-    if (!data.employer_group_ip)
+    if (!data.employer_group_ip_monthly)
       assumptionFlags.push({ label: 'Group IP not confirmed', detail: 'Employer IP benefit assumed zero. Temporary IP recommendation may be over-stated.', severity: 'warn' });
     if (!data.lc_estate_costs && (data.est_total_settlement || 0) > 0)
       assumptionFlags.push({ label: 'Estate costs not linked to LC', detail: 'Estate settlement cost calculated but not carried into life cover need.', severity: 'info' });
@@ -4003,7 +4051,7 @@ export default function FNAWizard() {
                   { label: 'Estate Settlement Cost', has: data.est_liquid_assets, sys: data.est_total_settlement, adv: data.est_total_settlement },
                   { label: 'Life Cover', has: data.lc_existing_cover + data.employer_group_life, sys: data.lc_system_recommendation, adv: data.lc_adviser_recommendation },
                   { label: 'Dread Disease', has: data.dd_existing_cover, sys: data.dd_system_recommendation, adv: data.dd_adviser_recommendation },
-                  { label: 'Capital Disability', has: (data.cd_existing_cover || 0) + (data.employer_group_cd || 0), sys: data.cd_system_recommendation, adv: data.cd_adviser_recommendation },
+                  { label: 'Capital Disability', has: (data.cd_existing_cover || 0) + (data.employer_group_disability_monthly || 0), sys: data.cd_system_recommendation, adv: data.cd_adviser_recommendation },
                   { label: 'Temp IP (monthly)', has: data.tip_existing_monthly_benefit, sys: data.tip_system_recommendation, adv: data.tip_adviser_recommendation },
                   { label: 'Perm IP (monthly)', has: data.pip_existing_monthly_benefit, sys: data.pip_system_recommendation, adv: data.pip_adviser_recommendation },
                   { label: 'Emergency Savings', has: data.ef_existing_liquid_savings, sys: data.ef_monthly_essential_expenses * data.ef_months_target || null, adv: null },
@@ -4070,28 +4118,117 @@ export default function FNAWizard() {
                 const html = generateGapAnalysisHTML(data, adviserName, brandingRow ?? undefined, funeralMembers);
                 const w = window.open('', '_blank');
                 if (w) { w.document.write(html); w.document.close(); setTimeout(() => w.print(), 600); }
-                const sentAt = new Date().toISOString();
-                setF('gap_analysis_sent_at', sentAt);
-                if (fnaId) {
-                  await supabase.from('fna_records').update({ gap_analysis_sent_at: sentAt }).eq('id', fnaId);
-                  // Notify client via WhatsApp (fire-and-forget)
-                  supabase.auth.getSession().then(({ data: { session } }) => {
-                    if (!session) return;
-                    fetch(
-                      `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/wa-stage-notify`,
-                      {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
-                        body: JSON.stringify({ type: 'gap_analysis_sent', client_sa_id: data.client_sa_id, fna_id: fnaId }),
-                      },
-                    ).catch(() => {});
-                  });
-                }
               }}
-              className="w-full py-3 rounded-xl text-sm font-semibold"
-              style={{ background: 'linear-gradient(135deg,#059669,#047857)', color: '#fff' }}>
-              {data.gap_analysis_sent_at ? '↻ Re-open Gap Analysis' : 'Open Gap Analysis for Client'}
+              className="w-full py-2.5 rounded-xl text-sm font-semibold border"
+              style={{ background: 'transparent', color: '#34D399', borderColor: 'rgba(52,211,153,0.35)' }}>
+              Preview / print gap analysis
             </button>
+
+            <div className="mt-4 pt-4" style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+              <div className="text-xs mb-2" style={{ color: 'rgba(255,255,255,0.4)' }}>
+                Send the client an activation link for their own live view — the wellness ring and this gap analysis inside Covey.
+                The link alone opens nothing: the client confirms their ID number and sets a password first. Valid 48 hours, single use.
+              </div>
+
+              {!confirmRelease && !releasing && (
+                <button
+                  onClick={() => { setReleaseResult(null); setConfirmRelease(true); }}
+                  disabled={!data.client_sa_id}
+                  className="w-full py-3 rounded-xl text-sm font-semibold disabled:opacity-40"
+                  style={{ background: 'linear-gradient(135deg,#059669,#047857)', color: '#fff' }}>
+                  {releaseResult && releaseResult.ok ? '↻ Re-send activation link' : 'Release to client portal'}
+                </button>
+              )}
+
+              {confirmRelease && (
+                <div className="rounded-xl p-3 space-y-2" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid #2D4A3E' }}>
+                  <div className="text-xs" style={{ color: 'rgba(255,255,255,0.6)' }}>
+                    Send a portal activation link for:
+                  </div>
+                  <div className="text-sm text-white font-semibold">{data.client_name || 'This client'}</div>
+                  <div className="text-[11px] font-mono" style={{ color: 'rgba(255,255,255,0.45)' }}>
+                    ID {data.client_sa_id}<br />
+                    {data.client_email ? `→ ${data.client_email}` : ''}{data.client_phone ? `  ·  ${data.client_phone}` : ''}
+                  </div>
+                  <div className="text-[11px]" style={{ color: 'rgba(255,255,255,0.4)' }}>
+                    The link goes only to the contact on file. Check this is the right person before sending.
+                  </div>
+                  <div className="flex gap-2 pt-1">
+                    <button onClick={releaseToPortal}
+                      className="flex-1 py-2 rounded-lg text-xs font-semibold"
+                      style={{ background: 'linear-gradient(135deg,#059669,#047857)', color: '#fff' }}>
+                      Confirm &amp; send
+                    </button>
+                    <button onClick={() => setConfirmRelease(false)}
+                      className="px-3 py-2 rounded-lg text-xs font-semibold"
+                      style={{ background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.6)' }}>
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {releasing && (
+                <div className="w-full py-3 rounded-xl text-sm font-semibold text-center"
+                  style={{ background: 'linear-gradient(135deg,#059669,#047857)', color: '#fff', opacity: 0.7 }}>
+                  Sending…
+                </div>
+              )}
+
+              {releaseResult && releaseResult.ok && (
+                <div className="mt-3 text-xs px-3 py-2.5 rounded-lg space-y-1"
+                  style={{ background: 'rgba(52,211,153,0.08)', color: '#34D399', border: '1px solid rgba(52,211,153,0.2)' }}>
+                  <div>✓ Activation link issued{releaseResult.alreadyActivated ? ' (password reset — client already has a login)' : ''}.</div>
+                  <div>
+                    {releaseResult.linkSent
+                      ? `Sent by WhatsApp to ${releaseResult.sentTo}.`
+                      : 'Not auto-sent — copy the link below and send it to the client yourself.'}
+                    {releaseResult.expiresAt && (
+                      <> Expires {new Date(releaseResult.expiresAt).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.</>
+                    )}
+                  </div>
+                  {!releaseResult.linkSent && releaseResult.link && (
+                    <div className="mt-1 space-y-1">
+                      <div className="px-2 py-1.5 rounded-md text-[10px] font-mono break-all select-all"
+                        style={{ background: 'rgba(0,0,0,0.25)', color: 'rgba(255,255,255,0.7)' }}>
+                        {releaseResult.link}
+                      </div>
+                      <button
+                        onClick={() => navigator.clipboard?.writeText(releaseResult.link!)}
+                        className="px-2 py-1 rounded-md text-[11px] font-semibold"
+                        style={{ background: 'rgba(52,211,153,0.15)', color: '#6EE7B7' }}>
+                        Copy activation link
+                      </button>
+                    </div>
+                  )}
+                  {releaseResult.notes.map((n, i) => (
+                    <div key={i} style={{ color: 'rgba(255,255,255,0.55)' }}>· {n}</div>
+                  ))}
+                </div>
+              )}
+              {releaseResult && !releaseResult.ok && (
+                <div className="mt-3 text-xs px-3 py-2 rounded-lg"
+                  style={{ background: 'rgba(248,113,113,0.08)', color: '#F87171', border: '1px solid rgba(248,113,113,0.2)' }}>
+                  {releaseResult.msg}
+                </div>
+              )}
+            </div>
+
+            <PrioritiesReadout saId={data.client_sa_id} />
+
+            <div className="mt-4 pt-4" style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+              <div className="text-xs mb-2" style={{ color: 'rgba(255,255,255,0.4)' }}>
+                Advice engagement record — a platform record that allocates responsibility to you and your FSP. Not the statutory Record of Advice.
+                Assembled from this FNA + priorities + chosen solution; you confirm by selecting canned statements. Replacement detected automatically.
+              </div>
+              <button
+                onClick={() => fnaId && navigate(`/roa/${fnaId}`)}
+                disabled={!fnaId}
+                className="w-full py-3 rounded-xl text-sm font-semibold border disabled:opacity-40"
+                style={{ background: 'transparent', color: '#34D399', borderColor: 'rgba(52,211,153,0.35)' }}>
+                Build engagement record →
+              </button>
+            </div>
           </Card>
         )}
       </div>
