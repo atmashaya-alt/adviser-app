@@ -157,12 +157,12 @@ function PulseCard({ value, label, color, sub, onClick }: {
 }) {
   return (
     <button onClick={onClick}
-      className="flex-shrink-0 flex flex-col justify-between p-4 rounded-2xl text-left active:scale-[0.97] transition-transform"
-      style={{ background: '#0C1912', border: `1px solid ${color}22`, width: 140, minHeight: 90 }}>
-      <div className="text-[32px] font-black leading-none tabular-nums" style={{ color }}>{value}</div>
+      className="flex flex-col justify-between p-3 rounded-2xl text-left active:scale-[0.97] transition-transform w-full"
+      style={{ background: '#0C1912', border: `1px solid ${color}25`, minHeight: 84 }}>
+      <div className="text-[28px] font-black leading-none tabular-nums" style={{ color }}>{value}</div>
       <div className="mt-auto pt-2">
-        <div className="text-[11px] font-semibold" style={{ color: 'rgba(255,255,255,0.6)' }}>{label}</div>
-        {sub && <div className="text-[9px] mt-0.5" style={{ color: 'rgba(255,255,255,0.22)' }}>{sub}</div>}
+        <div className="text-[10px] font-semibold leading-tight" style={{ color: 'rgba(255,255,255,0.55)' }}>{label}</div>
+        {sub && <div className="text-[9px] mt-0.5" style={{ color: 'rgba(255,255,255,0.2)' }}>{sub}</div>}
       </div>
     </button>
   );
@@ -641,12 +641,12 @@ export default function Dashboard() {
         <ActionPill icon="🔔" label="Inbox"    onClick={() => navigate('/inbox')} />
       </div>
 
-      {/* ── Pulse metrics (horizontal scroll) ────────────────────────── */}
-      <div className="flex gap-3 px-4 overflow-x-auto pb-1" style={{ scrollbarWidth: 'none' }}>
-        <PulseCard value={activePipeline} label="Active pipeline" sub="in stages" color="#C9A96E" onClick={() => navigate('/pipeline')} />
-        <PulseCard value={overdueCount}   label="Overdue items"   sub="need action" color={overdueCount > 0 ? '#EF4444' : '#34D399'} />
-        <PulseCard value={issuedClients.length} label="Protected" sub="policies in force" color="#34D399" onClick={() => navigate('/clients')} />
-        <PulseCard value={leads.length}   label="Leads"           sub="not yet seen" color="#60A5FA" onClick={() => navigate('/clients')} />
+      {/* ── Pulse metrics (4-column grid, all visible) ───────────────── */}
+      <div className="grid grid-cols-4 gap-2 px-4">
+        <PulseCard value={activePipeline}       label="Pipeline"  sub="active"    color="#C9A96E" onClick={() => navigate('/pipeline')} />
+        <PulseCard value={overdueCount}         label="Overdue"   sub="action"    color={overdueCount > 0 ? '#EF4444' : '#34D399'} />
+        <PulseCard value={issuedClients.length} label="Protected" sub="in force"  color="#34D399" onClick={() => navigate('/clients')} />
+        <PulseCard value={leads.length}         label="Leads"     sub="unseen"    color="#60A5FA" onClick={() => navigate('/clients')} />
       </div>
 
       {/* ── Monthly goal bar ──────────────────────────────────────────── */}
