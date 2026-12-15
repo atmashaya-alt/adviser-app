@@ -52,6 +52,8 @@ function fmtElapsed(sinceIso: string): string {
   return `${Math.floor(h / 24)}d`;
 }
 
+type CoverRow = { monthly_premium: number | null; product_type: string | null; status: string | null };
+
 type FollowUp = {
   id: string;
   client_sa_id: string;
@@ -140,6 +142,229 @@ const ATTENTION_META: Record<AttentionCategory, { label: string; icon: string; c
   SUBMISSION:     { label: 'Submission',     icon: '📤', color: '#059669' },
   FNA:            { label: 'FNA',            icon: '📊', color: '#6366F1' },
 };
+
+// ── Commission rates (% of monthly premium) ──────────────────────────────────
+
+const COMMISSION_RATE: Record<string, number> = {
+  LIFE: 0.075, DISABILITY: 0.075, INCOME_PROTECTION: 0.075,
+  DREAD_DISEASE: 0.05, RETIREMENT: 0.005, INVESTMENT: 0.005,
+  SAVINGS: 0.003, TAX: 0.05,
+};
+const AVG_COMMISSION = 0.05; // fallback for unknown product types
+
+// ── Workflow steps ────────────────────────────────────────────────────────────
+
+type StepStatus = 'done' | 'active' | 'pending';
+type WorkflowStep = { label: string; status: StepStatus; tip?: string };
+
+function getWorkflowSteps(item: AttentionItem): WorkflowStep[] {
+  const d = item.description.toLowerCase();
+  switch (item.category) {
+    case 'APPOINTMENT':
+      if (d.includes('no first appointment')) return [
+        { label: 'Profile created', status: 'done' },
+        { label: 'Book first appointment (fact-finding)', status: 'active', tip: 'Go to Calendar and schedule with client' },
+        { label: 'Complete fact-finding session', status: 'pending' },
+        { label: 'Start FNA analysis', status: 'pending' },
+      ];
+      return [
+        { label: 'Initial appointment booked', status: 'done' },
+        { label: 'Confirm rescheduled appointment', status: 'active', tip: 'Agree a new date and update Calendar' },
+        { label: 'Complete appointment & capture notes', status: 'pending' },
+      ];
+    case 'FNA':
+      return [
+        { label: 'Fact-finding complete', status: 'done' },
+        { label: 'Complete FNA analysis in system', status: 'active', tip: 'Open the FNA tab and finalise the gap analysis' },
+        { label: 'Send underwriting disclosures', status: 'pending' },
+        { label: 'Request quotes from insurer(s)', status: 'pending' },
+      ];
+    case 'UNDERWRITING':
+      if (d.includes('disclosures not yet sent')) return [
+        { label: 'FNA analysis complete', status: 'done' },
+        { label: 'Send disclosures via Covey', status: 'active', tip: 'Open Underwriting tab → Send Disclosures' },
+        { label: 'Client confirms disclosures in Covey', status: 'pending' },
+        { label: 'Submit for underwriting', status: 'pending' },
+      ];
+      if (d.includes("client hasn't confirmed") || d.includes('client not confirmed')) return [
+        { label: 'Disclosures sent to client', status: 'done' },
+        { label: 'Follow up — client must confirm in Covey', status: 'active', tip: 'Send a reminder via WhatsApp or call the client' },
+        { label: 'Submit for underwriting', status: 'pending' },
+      ];
+      if (d.includes('no decision') || d.includes('underwriting started')) return [
+        { label: 'Case submitted to insurer', status: 'done' },
+        { label: 'Underwriting in progress — check for queries', status: 'active', tip: 'Follow up with insurer if no decision after 10 days' },
+        { label: 'Underwriting decision received', status: 'pending' },
+        { label: 'Policy issued', status: 'pending' },
+      ];
+      return [
+        { label: 'FNA complete', status: 'done' },
+        { label: item.description, status: 'active' },
+        { label: 'Policy issued', status: 'pending' },
+      ];
+    case 'QUOTING':
+      if (d.includes('quotes requested') || d.includes('follow up')) return [
+        { label: 'Client confirmed disclosures', status: 'done' },
+        { label: 'Follow up with insurer(s) for quotes', status: 'active', tip: 'Call the insurer or check the portal for quote status' },
+        { label: 'Present quotes to client', status: 'pending' },
+        { label: 'Client selects solution', status: 'pending' },
+      ];
+      if (d.includes("client hasn't confirmed review") || d.includes('review')) return [
+        { label: 'Quotes received from insurer', status: 'done' },
+        { label: 'Client to review quotes in Covey', status: 'active', tip: 'Send the client a reminder to log in and review' },
+        { label: 'Book presentation appointment', status: 'pending' },
+        { label: 'Client selects solution', status: 'pending' },
+      ];
+      if (d.includes('awaiting') || d.includes('decision')) return [
+        { label: 'Recommendation presented to client', status: 'done' },
+        { label: 'Awaiting client decision', status: 'active', tip: 'Give the client 2–3 days then follow up' },
+        { label: 'Client selects solution', status: 'pending' },
+        { label: 'Submit documents to insurer', status: 'pending' },
+      ];
+      return [
+        { label: 'FNA complete', status: 'done' },
+        { label: item.description, status: 'active' },
+        { label: 'Client selects solution', status: 'pending' },
+      ];
+    case 'SUBMISSION':
+      if (d.includes('target is 15') || d.includes('solution selected')) return [
+        { label: 'Client selected solution', status: 'done' },
+        { label: 'Collect & submit application documents', status: 'active', tip: 'Obtain signed proposal form + supporting docs' },
+        { label: 'Medical assessments (if required)', status: 'pending' },
+        { label: 'Submit case to insurer', status: 'pending' },
+        { label: 'Underwriting decision', status: 'pending' },
+        { label: 'Policy issued', status: 'pending' },
+      ];
+      if (d.includes('case not submitted')) return [
+        { label: 'Documents received', status: 'done' },
+        { label: 'Submit case to insurer now', status: 'active', tip: 'Log into the insurer portal and upload the application' },
+        { label: 'Underwriting decision', status: 'pending' },
+        { label: 'Policy issued', status: 'pending' },
+      ];
+      if (d.includes('policy not yet issued') || d.includes('policy not issued')) return [
+        { label: 'Underwriting decision received', status: 'done' },
+        { label: 'Follow up — policy not yet issued', status: 'active', tip: 'Contact insurer to request policy documents' },
+        { label: 'Policy issued', status: 'pending' },
+        { label: 'First premium collected', status: 'pending' },
+      ];
+      if (d.includes('first premium')) return [
+        { label: 'Policy issued by insurer', status: 'done' },
+        { label: 'Confirm first premium debit with client', status: 'active', tip: 'Call client to confirm debit order is set up' },
+        { label: 'Policy active', status: 'pending' },
+      ];
+      if (d.includes('medical')) return [
+        { label: 'Medical assessment requested', status: 'done' },
+        { label: 'Follow up — medical not yet complete', status: 'active', tip: 'Contact the medical service provider for status' },
+        { label: 'Submit medicals to insurer', status: 'pending' },
+        { label: 'Underwriting decision', status: 'pending' },
+      ];
+      return [
+        { label: 'Documents collected', status: 'done' },
+        { label: item.description, status: 'active' },
+        { label: 'Policy issued', status: 'pending' },
+      ];
+    case 'SIGNATURE':
+      return [
+        { label: 'Document prepared for signature', status: 'done' },
+        { label: 'Client to sign document in Covey', status: 'active', tip: 'Send client a reminder to open Covey and sign' },
+        { label: 'Process signed document', status: 'pending' },
+      ];
+    case 'AUTHENTICATION':
+      return [
+        { label: 'Consent request sent to client', status: 'done' },
+        { label: 'Client to approve consent in Covey', status: 'active', tip: 'Remind client to log in to Covey and approve' },
+        { label: 'Process authorized action(s)', status: 'pending' },
+      ];
+    default:
+      return [{ label: item.description, status: 'active' }];
+  }
+}
+
+// ── WorkflowDrawer ────────────────────────────────────────────────────────────
+
+function WorkflowDrawer({ item, onClose, navigate }: {
+  item: AttentionItem | null;
+  onClose: () => void;
+  navigate: (href: string) => void;
+}) {
+  if (!item) return null;
+  const meta = ATTENTION_META[item.category];
+  const steps = getWorkflowSteps(item);
+  const activeStep = steps.find(s => s.status === 'active');
+
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col justify-end">
+      <div className="absolute inset-0" style={{ background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(8px)' }}
+        onClick={onClose} />
+      <div className="relative rounded-t-3xl overflow-y-auto max-h-[88vh]"
+        style={{ background: '#071510', border: '1px solid rgba(255,255,255,0.08)', borderBottom: 'none' }}>
+        {/* Handle */}
+        <div className="flex justify-center pt-3 pb-1">
+          <div className="w-10 h-1 rounded-full" style={{ background: 'rgba(255,255,255,0.12)' }} />
+        </div>
+
+        {/* Header */}
+        <div className="px-5 pb-4 pt-2 flex items-center gap-3" style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+          <InitialBubble name={item.clientName} color={meta.color} />
+          <div className="flex-1 min-w-0">
+            <div className="font-black text-white text-base leading-tight truncate">{item.clientName}</div>
+            <div className="text-[11px] font-bold mt-0.5" style={{ color: meta.color }}>
+              {meta.icon} {meta.label} workflow
+            </div>
+          </div>
+          <button onClick={onClose}
+            className="w-8 h-8 flex items-center justify-center rounded-full text-lg"
+            style={{ background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.4)' }}>×</button>
+        </div>
+
+        {/* Current blocker */}
+        {activeStep?.tip && (
+          <div className="mx-5 mt-4 px-4 py-3 rounded-2xl" style={{ background: `${meta.color}10`, border: `1px solid ${meta.color}30` }}>
+            <div className="text-[9px] font-bold uppercase tracking-widest mb-1" style={{ color: meta.color }}>What to do now</div>
+            <div className="text-[13px] font-semibold text-white leading-snug">{activeStep.tip}</div>
+          </div>
+        )}
+
+        {/* Step list */}
+        <div className="px-5 py-4 space-y-1">
+          {steps.map((step, i) => (
+            <div key={i} className="flex items-start gap-3 py-2.5" style={{ borderBottom: i < steps.length - 1 ? '1px solid rgba(255,255,255,0.04)' : 'none' }}>
+              <div className="flex-shrink-0 mt-0.5">
+                {step.status === 'done' && (
+                  <div className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold"
+                    style={{ background: 'rgba(52,211,153,0.15)', color: '#34D399' }}>✓</div>
+                )}
+                {step.status === 'active' && (
+                  <div className="w-5 h-5 rounded-full flex items-center justify-center"
+                    style={{ background: `${meta.color}20`, border: `2px solid ${meta.color}` }}>
+                    <div className="w-2 h-2 rounded-full" style={{ background: meta.color }} />
+                  </div>
+                )}
+                {step.status === 'pending' && (
+                  <div className="w-5 h-5 rounded-full" style={{ border: '1.5px solid rgba(255,255,255,0.12)' }} />
+                )}
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className={`text-[13px] leading-snug ${step.status === 'pending' ? 'opacity-30' : 'text-white'} ${step.status === 'active' ? 'font-semibold' : ''}`}>
+                  {step.label}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Actions */}
+        <div className="px-5 pb-10 flex gap-3">
+          <button onClick={() => { navigate(`/clients/${item.saId}`); onClose(); }}
+            className="flex-1 py-3.5 rounded-2xl font-bold text-sm text-white"
+            style={{ background: 'linear-gradient(135deg,#059669,#047857)' }}>
+            Open Client File →
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 // ── Sub-components ────────────────────────────────────────────────────────────
 
@@ -240,9 +465,9 @@ function PriorityCard({ item, onClick }: { item: AttentionItem; onClick: () => v
   );
 }
 
-function AttentionFeed({ items, onNavigate, expanded, setExpanded }: {
+function AttentionFeed({ items, onSelect, expanded, setExpanded }: {
   items: AttentionItem[];
-  onNavigate: (href: string) => void;
+  onSelect: (item: AttentionItem) => void;
   expanded: boolean;
   setExpanded: (v: boolean) => void;
 }) {
@@ -269,7 +494,7 @@ function AttentionFeed({ items, onNavigate, expanded, setExpanded }: {
           const meta = ATTENTION_META[item.category];
           const dot = item.urgency !== 'normal' ? URGENCY_STYLE[item.urgency].dot : meta.color;
           return (
-            <button key={item.id} onClick={() => onNavigate(item.href)}
+            <button key={item.id} onClick={() => onSelect(item)}
               className="w-full flex items-center gap-3 px-4 py-3.5 text-left active:bg-white/[0.03]"
               style={{ borderBottom: idx < visible.length - 1 ? '1px solid rgba(255,255,255,0.04)' : 'none' }}>
               <InitialBubble name={item.clientName} color={dot} />
@@ -310,6 +535,8 @@ export default function Dashboard() {
   const [loading, setLoading]       = useState(true);
   const [followUps, setFollowUps]   = useState<FollowUp[]>([]);
   const [attExpanded, setAttExpanded] = useState(false);
+  const [coverData, setCoverData]   = useState<CoverRow[]>([]);
+  const [selectedItem, setSelectedItem] = useState<AttentionItem | null>(null);
 
   const loadAttentionItems = useCallback(async (uid: string, nameMap: Record<string, string>) => {
     try {
@@ -519,19 +746,35 @@ export default function Dashboard() {
         supabase.from('clients').select('sa_id_number,full_name,phone_number,lead_source,created_at')
           .eq('status', 'LEAD').eq('adviser_id', uid).order('created_at', { ascending: false }),
         supabase.from('client_case_status').select('sa_id_number,current_stage'),
-        supabase.from('clients').select('sa_id_number,full_name'),
+        supabase.from('clients').select('id,sa_id_number,full_name').eq('adviser_id', uid),
       ]);
       setName(user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Adviser');
       setLeads((leadsRes.data || []) as LeadClient[]);
 
       const nameMap: Record<string, string> = {};
-      ((namesRes.data || []) as { sa_id_number: string; full_name: string | null }[])
-        .forEach(c => { nameMap[c.sa_id_number] = c.full_name || c.sa_id_number; });
+      const clientIds: string[] = [];
+      ((namesRes.data || []) as { id: string; sa_id_number: string; full_name: string | null }[])
+        .forEach(c => {
+          nameMap[c.sa_id_number] = c.full_name || c.sa_id_number;
+          clientIds.push(c.id);
+        });
 
       setCases(
         ((casesRes.data || []) as { sa_id_number: string; current_stage: string }[])
           .map(c => ({ ...c, full_name: nameMap[c.sa_id_number] || c.sa_id_number }))
       );
+
+      // Fetch existing cover for book overview
+      if (clientIds.length > 0) {
+        try {
+          const { data: cover } = await supabase
+            .from('existing_cover')
+            .select('monthly_premium,product_type,status')
+            .in('client_id', clientIds)
+            .not('status', 'in', '("CANCELLED","LAPSED")');
+          setCoverData((cover || []) as CoverRow[]);
+        } catch { /* table may not exist yet */ }
+      }
 
       if (uid) await loadAttentionItems(uid, nameMap);
 
@@ -590,6 +833,41 @@ export default function Dashboard() {
       count: (f.stages as readonly string[]).reduce((s, st) => s + (stageCounts[st] || 0), 0),
     }));
   }, [cases]);
+
+  // ── Book financials ────────────────────────────────────────────────────────
+  const monthlyRecurring = useMemo(() => {
+    return coverData.reduce((sum, c) => {
+      const rate = COMMISSION_RATE[c.product_type || ''] ?? AVG_COMMISSION;
+      return sum + (c.monthly_premium || 0) * rate;
+    }, 0);
+  }, [coverData]);
+
+  const totalBookPremium = useMemo(() =>
+    coverData.reduce((s, c) => s + (c.monthly_premium || 0), 0), [coverData]);
+
+  const pipelineCount = useMemo(() => {
+    const pipelineStages = new Set([
+      'QUOTES_REQUESTED','QUOTES_RECEIVED','QUOTES_CONFIRMED',
+      'RECOMMENDATION_PRESENTED','SOLUTION_SELECTED','DOCUMENTS_SUBMITTED',
+    ]);
+    return cases.filter(c => pipelineStages.has(c.current_stage)).length;
+  }, [cases]);
+
+  const pipelinePotential = useMemo(() => {
+    // est. avg new policy = R2500/month × 25% upfront commission equivalent
+    return pipelineCount * 2500 * 0.25 * 12;
+  }, [pipelineCount]);
+
+  const clawbackRisk = useMemo(() => {
+    // Clients with overdue SUBMISSION items represent active policies at risk of lapsing
+    const overdueSubmission = attentionItems.filter(i =>
+      i.category === 'SUBMISSION' && i.urgency === 'overdue'
+    ).length;
+    return overdueSubmission * 2500 * 0.25 * 12 * 0.3; // 30% clawback risk estimate
+  }, [attentionItems]);
+
+  const fmtRand = (n: number) =>
+    'R ' + Math.round(n).toLocaleString('en-ZA');
 
   const now = new Date();
   const hour = now.getHours();
@@ -680,10 +958,52 @@ export default function Dashboard() {
             </span>
           </div>
           {priorityItems.map(item => (
-            <PriorityCard key={item.id} item={item} onClick={() => navigate(item.href)} />
+            <PriorityCard key={item.id} item={item} onClick={() => setSelectedItem(item)} />
           ))}
         </div>
       )}
+
+      {/* ── Book overview ─────────────────────────────────────────────── */}
+      <div className="mx-4 card p-4">
+        <div className="flex items-center justify-between mb-3">
+          <div>
+            <div className="text-[9px] font-bold uppercase tracking-widest mb-1" style={{ color: '#4A6B5E' }}>Book Revenue</div>
+            <div className="text-[11px] font-semibold" style={{ color: 'rgba(255,255,255,0.3)' }}>Est. monthly recurring income</div>
+            <div className="text-[28px] font-black tabular-nums leading-tight" style={{ color: '#34D399' }}>
+              {fmtRand(monthlyRecurring)}
+            </div>
+          </div>
+          <div className="text-right">
+            <div className="text-[9px]" style={{ color: 'rgba(255,255,255,0.2)' }}>Annual</div>
+            <div className="text-[16px] font-black tabular-nums" style={{ color: '#C9A96E' }}>{fmtRand(monthlyRecurring * 12)}</div>
+            {totalBookPremium > 0 && (
+              <div className="text-[9px] mt-0.5" style={{ color: 'rgba(255,255,255,0.18)' }}>
+                {fmtRand(totalBookPremium)}/mo in premiums
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="grid grid-cols-3 gap-2 mt-1">
+          <div className="rounded-xl p-2.5" style={{ background: 'rgba(52,211,153,0.07)', border: '1px solid rgba(52,211,153,0.12)' }}>
+            <div className="text-[8px] font-bold uppercase tracking-wide mb-1" style={{ color: '#34D399' }}>Recurring</div>
+            <div className="text-[13px] font-black tabular-nums text-white">{fmtRand(monthlyRecurring)}</div>
+            <div className="text-[8px] mt-0.5" style={{ color: 'rgba(255,255,255,0.2)' }}>per month</div>
+          </div>
+          <div className="rounded-xl p-2.5" style={{ background: 'rgba(201,169,110,0.07)', border: '1px solid rgba(201,169,110,0.12)' }}>
+            <div className="text-[8px] font-bold uppercase tracking-wide mb-1" style={{ color: '#C9A96E' }}>New Business</div>
+            <div className="text-[13px] font-black tabular-nums text-white">{fmtRand(pipelinePotential)}</div>
+            <div className="text-[8px] mt-0.5" style={{ color: 'rgba(255,255,255,0.2)' }}>{pipelineCount} in quotes+</div>
+          </div>
+          <div className="rounded-xl p-2.5" style={{ background: clawbackRisk > 0 ? 'rgba(239,68,68,0.07)' : 'rgba(255,255,255,0.03)', border: `1px solid ${clawbackRisk > 0 ? 'rgba(239,68,68,0.15)' : 'rgba(255,255,255,0.06)'}` }}>
+            <div className="text-[8px] font-bold uppercase tracking-wide mb-1" style={{ color: clawbackRisk > 0 ? '#EF4444' : '#4A6B5E' }}>At Risk</div>
+            <div className="text-[13px] font-black tabular-nums text-white">{fmtRand(clawbackRisk)}</div>
+            <div className="text-[8px] mt-0.5" style={{ color: 'rgba(255,255,255,0.2)' }}>clawback exposure</div>
+          </div>
+        </div>
+        <div className="mt-2 text-[8px] text-center" style={{ color: 'rgba(255,255,255,0.12)' }}>
+          Estimates based on standard SA commission rates · actual varies by insurer
+        </div>
+      </div>
 
       {/* ── Pipeline funnel bars ──────────────────────────────────────── */}
       <div className="mx-4">
@@ -694,7 +1014,7 @@ export default function Dashboard() {
       <div className="mx-4">
         <AttentionFeed
           items={attentionItems}
-          onNavigate={navigate}
+          onSelect={setSelectedItem}
           expanded={attExpanded}
           setExpanded={setAttExpanded}
         />
@@ -775,6 +1095,13 @@ export default function Dashboard() {
         </div>
       </div>
       )}
+
+      {/* ── Workflow drawer overlay ──────────────────────────────────── */}
+      <WorkflowDrawer
+        item={selectedItem}
+        onClose={() => setSelectedItem(null)}
+        navigate={navigate}
+      />
 
       {/* ── FNA Follow-up List ────────────────────────────────────────── */}
       {followUps.length > 0 && (() => {
