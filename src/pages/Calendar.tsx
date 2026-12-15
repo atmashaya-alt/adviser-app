@@ -11,6 +11,10 @@ type Appointment = {
   is_referral: boolean;
   referral_name?: string;
   booked_by: string;
+  slot_id?: string | null;
+  client_confirmed_at?: string | null;
+  cancelled_at?: string | null;
+  confirm_token?: string | null;
 };
 
 type Request = {
@@ -26,6 +30,7 @@ type Request = {
   message?: string;
   status: string;
   created_at: string;
+  slot_id?: string | null;
 };
 
 const APPT_META: Record<string, { color: string; bg: string; label: string }> = {
@@ -86,6 +91,7 @@ export default function Calendar() {
   const [proposeModal, setProposeModal] = useState<Request | null>(null);
   const [propStart, setPropStart]       = useState('');
   const [propEnd, setPropEnd]           = useState('');
+  const [copiedToken, setCopiedToken]   = useState<string | null>(null);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data: { user } }) => {
@@ -105,14 +111,14 @@ export default function Calendar() {
     const from = isoDate(week);
     const to   = isoDate(addDays(week, 7));
     const { data } = await supabase.from('adviser_appointments')
-      .select('id,client_name,appointment_type,start_at,end_at,status,is_referral,referral_name,booked_by')
+      .select('id,client_name,appointment_type,start_at,end_at,status,is_referral,referral_name,booked_by,slot_id,client_confirmed_at,cancelled_at,confirm_token')
       .eq('adviser_id', uid).gte('start_at', from).lt('start_at', to).order('start_at');
     setAppointments((data as Appointment[]) || []);
   }
 
   async function loadRequests(uid: string) {
     const { data } = await supabase.from('appointment_requests')
-      .select('id,requester_type,requester_name,appointment_type,requested_start,requested_end,is_referral,referral_name,referral_relationship,message,status,created_at')
+      .select('id,requester_type,requester_name,appointment_type,requested_start,requested_end,is_referral,referral_name,referral_relationship,message,status,created_at,slot_id')
       .eq('adviser_id', uid).eq('status', 'PENDING').order('created_at', { ascending: false });
     setRequests((data as Request[]) || []);
   }
@@ -129,6 +135,7 @@ export default function Calendar() {
       referral_relationship: req.referral_relationship,
       booked_by: req.requester_type === 'CLIENT' ? 'CLIENT' : 'AGENT',
       request_id: req.id, status: 'CONFIRMED',
+      slot_id: (req as Request & { slot_id?: string | null }).slot_id ?? null,
     });
     setRequests(p => p.filter(r => r.id !== req.id));
     await loadAppointments(adviserId);
@@ -151,6 +158,29 @@ export default function Calendar() {
     setRequests(p => p.filter(r => r.id !== proposeModal.id));
     setProposeModal(null);
     setSaving(false);
+  }
+
+  async function cancelAppt(appt: Appointment) {
+    setSaving(true);
+    await supabase.from('adviser_appointments')
+      .update({ cancelled_at: new Date().toISOString(), status: 'CANCELLED' })
+      .eq('id', appt.id);
+    // Re-open the slot so a human can assign a substitute manually
+    if (appt.slot_id) {
+      await supabase.from('appointment_slots')
+        .update({ available: true, booked_for: null })
+        .eq('id', appt.slot_id);
+    }
+    await loadAppointments(adviserId);
+    setSaving(false);
+  }
+
+  function copyConfirmLink(token: string) {
+    const url = `https://aebsqfrfqovyfztmdnkw.supabase.co/functions/v1/confirm-attendance?token=${token}`;
+    navigator.clipboard.writeText(url).then(() => {
+      setCopiedToken(token);
+      setTimeout(() => setCopiedToken(null), 3000);
+    });
   }
 
   async function openScrap3Calendar() {
@@ -264,36 +294,62 @@ export default function Calendar() {
                             const meta = APPT_META[a.appointment_type] || APPT_META.CONSULTATION;
                             const cancelled = a.status === 'CANCELLED';
                             return (
-                              <div key={a.id} className="flex items-center gap-2.5"
+                              <div key={a.id}
                                 style={{
                                   background: cancelled ? 'rgba(71,85,105,0.08)' : meta.bg,
                                   borderLeft: `2px solid ${cancelled ? '#475569' : meta.color}`,
-                                  borderRadius: 8, padding: '6px 10px',
+                                  borderRadius: 8, padding: '8px 10px',
                                   opacity: cancelled ? 0.5 : 1,
                                 }}>
-                                <div className="text-[11px] font-mono font-bold" style={{ color: cancelled ? '#94A3B8' : meta.color, minWidth: 44 }}>
-                                  {fmtTime(a.start_at)}
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                  <div className="text-[12px] font-semibold text-white truncate">
-                                    {a.is_referral && a.referral_name ? a.referral_name : a.client_name}
+                                <div className="flex items-center gap-2.5">
+                                  <div className="text-[11px] font-mono font-bold" style={{ color: cancelled ? '#94A3B8' : meta.color, minWidth: 44 }}>
+                                    {fmtTime(a.start_at)}
                                   </div>
-                                  <div className="flex gap-1.5 mt-0.5">
-                                    <span className="text-[9px]" style={{ color: cancelled ? '#475569' : meta.color }}>
-                                      {cancelled ? 'Cancelled' : meta.label}
-                                    </span>
-                                    {a.booked_by !== 'ADVISER' && !cancelled && (
-                                      <span className="text-[9px] px-1.5 rounded-full"
-                                        style={{ background: 'rgba(201,169,110,0.12)', color: '#C9A96E' }}>
-                                        {a.booked_by === 'CLIENT' ? 'Client booked' : 'Agent booked'}
+                                  <div className="flex-1 min-w-0">
+                                    <div className="text-[12px] font-semibold text-white truncate">
+                                      {a.is_referral && a.referral_name ? a.referral_name : a.client_name}
+                                    </div>
+                                    <div className="flex flex-wrap gap-1.5 mt-0.5">
+                                      <span className="text-[9px]" style={{ color: cancelled ? '#475569' : meta.color }}>
+                                        {cancelled ? 'Cancelled' : meta.label}
                                       </span>
-                                    )}
-                                    {a.is_referral && !cancelled && (
-                                      <span className="text-[9px] px-1.5 rounded-full"
-                                        style={{ background: 'rgba(167,139,250,0.12)', color: '#A78BFA' }}>Referral</span>
-                                    )}
+                                      {/* Confirmation status */}
+                                      {!cancelled && (
+                                        a.client_confirmed_at
+                                          ? <span className="text-[9px] px-1.5 rounded-full" style={{ background: 'rgba(52,211,153,0.12)', color: '#34D399' }}>✓ Confirmed</span>
+                                          : <span className="text-[9px] px-1.5 rounded-full" style={{ background: 'rgba(251,191,36,0.12)', color: '#FBBF24' }}>Awaiting confirmation</span>
+                                      )}
+                                      {a.booked_by !== 'ADVISER' && !cancelled && (
+                                        <span className="text-[9px] px-1.5 rounded-full"
+                                          style={{ background: 'rgba(201,169,110,0.12)', color: '#C9A96E' }}>
+                                          {a.booked_by === 'CLIENT' ? 'Client booked' : 'Agent booked'}
+                                        </span>
+                                      )}
+                                      {a.is_referral && !cancelled && (
+                                        <span className="text-[9px] px-1.5 rounded-full"
+                                          style={{ background: 'rgba(167,139,250,0.12)', color: '#A78BFA' }}>Referral</span>
+                                      )}
+                                    </div>
                                   </div>
                                 </div>
+                                {/* Action row: copy confirm link + cancel */}
+                                {!cancelled && (
+                                  <div className="flex gap-1.5 mt-2">
+                                    {a.confirm_token && !a.client_confirmed_at && (
+                                      <button onClick={() => copyConfirmLink(a.confirm_token!)}
+                                        className="text-[9px] font-semibold px-2.5 py-1 rounded-lg flex-1"
+                                        style={{ background: 'rgba(251,191,36,0.08)', color: '#FBBF24', border: '1px solid rgba(251,191,36,0.15)' }}>
+                                        {copiedToken === a.confirm_token ? '✓ Link copied' : '📋 Copy confirm link'}
+                                      </button>
+                                    )}
+                                    <button onClick={() => { if (window.confirm(`Cancel appointment with ${a.client_name}?`)) cancelAppt(a); }}
+                                      disabled={saving}
+                                      className="text-[9px] font-semibold px-2.5 py-1 rounded-lg disabled:opacity-30"
+                                      style={{ background: 'rgba(248,113,113,0.08)', color: '#F87171', border: '1px solid rgba(248,113,113,0.15)' }}>
+                                      Cancel
+                                    </button>
+                                  </div>
+                                )}
                               </div>
                             );
                           })}
