@@ -29,11 +29,20 @@ type Request = {
 };
 
 const APPT_META: Record<string, { color: string; bg: string; label: string }> = {
-  CONSULTATION: { color: '#34D399', bg: 'rgba(52,211,153,0.12)', label: 'Consultation' },
-  REVIEW:       { color: '#60A5FA', bg: 'rgba(96,165,250,0.12)', label: 'Review'       },
-  REFERRAL:     { color: '#C9A96E', bg: 'rgba(201,169,110,0.12)', label: 'Referral'    },
-  LEAD:         { color: '#A78BFA', bg: 'rgba(167,139,250,0.12)', label: 'Lead'        },
-  INTERNAL:     { color: '#94A3B8', bg: 'rgba(148,163,184,0.10)', label: 'Internal'    },
+  CONSULTATION:        { color: '#34D399', bg: 'rgba(52,211,153,0.12)',  label: 'Consultation'      },
+  SECOND_APPOINTMENT:  { color: '#10B981', bg: 'rgba(16,185,129,0.12)',  label: '2nd Appointment'   },
+  REVIEW:              { color: '#60A5FA', bg: 'rgba(96,165,250,0.12)',  label: 'Review'            },
+  REFERRAL:            { color: '#C9A96E', bg: 'rgba(201,169,110,0.12)', label: 'Referral'          },
+  LEAD:                { color: '#A78BFA', bg: 'rgba(167,139,250,0.12)', label: 'Lead'              },
+  INTERNAL:            { color: '#94A3B8', bg: 'rgba(148,163,184,0.10)', label: 'Internal'          },
+};
+
+// Daily booking caps enforced by the booking agent (book-appointment edge function)
+// Shown here for adviser awareness only — not enforced client-side
+export const DAILY_CAPS: Record<string, number> = {
+  CONSULTATION:       3,
+  SECOND_APPOINTMENT: 3,
+  REVIEW:             2,
 };
 
 function fmtTime(iso: string) {
