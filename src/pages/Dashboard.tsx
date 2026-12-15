@@ -280,6 +280,81 @@ function getWorkflowSteps(item: AttentionItem): WorkflowStep[] {
   }
 }
 
+// ── ComposeSheet (standalone quick-message, used by FNA follow-up rows) ───────
+
+function ComposeSheet({ target, onClose }: {
+  target: { saId: string; name: string } | null;
+  onClose: () => void;
+}) {
+  const [phone, setPhone]     = useState<string | null>(null);
+  const [msgText, setMsgText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [sent, setSent]       = useState(false);
+
+  useEffect(() => {
+    if (!target?.saId) return;
+    setPhone(null); setMsgText(''); setSent(false);
+    supabase.from('clients').select('phone_number').eq('sa_id_number', target.saId).single()
+      .then(({ data }) => setPhone(data?.phone_number ?? null));
+  }, [target?.saId]);
+
+  if (!target) return null;
+  const firstName = target.name.split(' ')[0];
+
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col justify-end">
+      <div className="absolute inset-0" style={{ background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(8px)' }}
+        onClick={onClose} />
+      <div className="relative rounded-t-3xl px-5 pt-5 pb-10"
+        style={{ background: '#071510', border: '1px solid rgba(255,255,255,0.08)', borderBottom: 'none' }}>
+        <div className="flex items-center gap-3 mb-4">
+          <div className="font-bold text-white">{target.name}</div>
+          <button onClick={onClose} className="ml-auto w-8 h-8 flex items-center justify-center rounded-full text-lg"
+            style={{ background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.4)' }}>×</button>
+        </div>
+        {sent ? (
+          <div className="rounded-2xl p-4 text-center" style={{ background: 'rgba(52,211,153,0.08)', border: '1px solid rgba(52,211,153,0.2)' }}>
+            <div className="font-semibold" style={{ color: '#34D399' }}>✓ Saved & WhatsApp opened</div>
+            <button onClick={() => { setSent(false); setMsgText(''); }}
+              className="text-[11px] mt-2" style={{ color: 'rgba(255,255,255,0.3)' }}>Send another</button>
+          </div>
+        ) : (
+          <>
+            <textarea value={msgText} onChange={e => setMsgText(e.target.value)}
+              placeholder={`Type a message to ${firstName}…`} rows={3}
+              className="w-full rounded-2xl px-4 py-3 text-sm text-white resize-none outline-none"
+              style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)' }} />
+            <button disabled={!msgText.trim() || sending || !phone}
+              onClick={async () => {
+                if (!msgText.trim()) return;
+                setSending(true);
+                const { data: { user } } = await supabase.auth.getUser();
+                const { error } = await supabase.from('adviser_messages').insert({
+                  adviser_id: user?.id, client_sa_id: target.saId,
+                  phone_snapshot: phone, message: msgText.trim(), channel: 'whatsapp',
+                });
+                setSending(false);
+                if (!error) {
+                  setSent(true);
+                  const num = (phone || '').replace(/\D/g, '').replace(/^0/, '27');
+                  window.open(`https://wa.me/${num}?text=${encodeURIComponent(msgText.trim())}`, '_blank');
+                }
+              }}
+              className="mt-3 w-full py-3.5 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-all"
+              style={{
+                background: !msgText.trim() || !phone ? 'rgba(255,255,255,0.05)' : 'linear-gradient(135deg,#25D366,#128C7E)',
+                color: !msgText.trim() || !phone ? 'rgba(255,255,255,0.2)' : 'white',
+              }}>
+              {sending ? 'Saving…' : '💬 Save & Open WhatsApp'}
+            </button>
+            {!phone && <p className="text-[9px] text-center mt-2" style={{ color: 'rgba(255,255,255,0.2)' }}>No phone number on file</p>}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ── WorkflowDrawer ────────────────────────────────────────────────────────────
 
 function WorkflowDrawer({ item, onClose, navigate }: {
@@ -287,10 +362,23 @@ function WorkflowDrawer({ item, onClose, navigate }: {
   onClose: () => void;
   navigate: (href: string) => void;
 }) {
+  const [phone, setPhone]     = useState<string | null>(null);
+  const [msgText, setMsgText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [sent, setSent]       = useState(false);
+
+  useEffect(() => {
+    if (!item?.saId) return;
+    setPhone(null); setMsgText(''); setSent(false);
+    supabase.from('clients').select('phone_number').eq('sa_id_number', item.saId).single()
+      .then(({ data }) => setPhone(data?.phone_number ?? null));
+  }, [item?.saId]);
+
   if (!item) return null;
   const meta = ATTENTION_META[item.category];
   const steps = getWorkflowSteps(item);
   const activeStep = steps.find(s => s.status === 'active');
+  const firstName = item.clientName.split(' ')[0];
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col justify-end">
@@ -351,6 +439,51 @@ function WorkflowDrawer({ item, onClose, navigate }: {
               </div>
             </div>
           ))}
+        </div>
+
+        {/* ── Quick message ───────────────────────────────────── */}
+        <div className="px-5 pb-4 pt-2" style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+          <div className="text-[9px] font-bold uppercase tracking-widest mb-2" style={{ color: '#4A6B5E' }}>
+            Message Client
+          </div>
+          {sent ? (
+            <div className="rounded-2xl p-3 text-center" style={{ background: 'rgba(52,211,153,0.08)', border: '1px solid rgba(52,211,153,0.2)' }}>
+              <div className="text-[13px] font-semibold" style={{ color: '#34D399' }}>✓ Saved & WhatsApp opened</div>
+              <button onClick={() => { setSent(false); setMsgText(''); }}
+                className="text-[11px] mt-1" style={{ color: 'rgba(255,255,255,0.3)' }}>Send another</button>
+            </div>
+          ) : (
+            <>
+              <textarea value={msgText} onChange={e => setMsgText(e.target.value)}
+                placeholder={`Type a message to ${firstName}…`} rows={3}
+                className="w-full rounded-2xl px-4 py-3 text-sm text-white resize-none outline-none"
+                style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)' }} />
+              <button disabled={!msgText.trim() || sending || !phone}
+                onClick={async () => {
+                  if (!msgText.trim() || !item.saId) return;
+                  setSending(true);
+                  const { data: { user } } = await supabase.auth.getUser();
+                  const { error } = await supabase.from('adviser_messages').insert({
+                    adviser_id: user?.id, client_sa_id: item.saId,
+                    phone_snapshot: phone, message: msgText.trim(), channel: 'whatsapp',
+                  });
+                  setSending(false);
+                  if (!error) {
+                    setSent(true);
+                    const num = (phone || '').replace(/\D/g, '').replace(/^0/, '27');
+                    window.open(`https://wa.me/${num}?text=${encodeURIComponent(msgText.trim())}`, '_blank');
+                  }
+                }}
+                className="mt-2 w-full py-3 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-all"
+                style={{
+                  background: !msgText.trim() || !phone ? 'rgba(255,255,255,0.05)' : 'linear-gradient(135deg,#25D366,#128C7E)',
+                  color: !msgText.trim() || !phone ? 'rgba(255,255,255,0.2)' : 'white',
+                }}>
+                {sending ? 'Saving…' : '💬 Save & Open WhatsApp'}
+              </button>
+              {!phone && <p className="text-[9px] text-center mt-1" style={{ color: 'rgba(255,255,255,0.2)' }}>No phone number on file</p>}
+            </>
+          )}
         </div>
 
         {/* Actions */}
@@ -537,6 +670,7 @@ export default function Dashboard() {
   const [attExpanded, setAttExpanded] = useState(false);
   const [coverData, setCoverData]   = useState<CoverRow[]>([]);
   const [selectedItem, setSelectedItem] = useState<AttentionItem | null>(null);
+  const [composeTarget, setComposeTarget] = useState<{ saId: string; name: string } | null>(null);
 
   const loadAttentionItems = useCallback(async (uid: string, nameMap: Record<string, string>) => {
     try {
@@ -1126,21 +1260,30 @@ export default function Dashboard() {
                   </span>
                 </div>
                 {g.items.map((f, idx) => (
-                  <button key={f.id}
-                    onClick={() => navigate(`/clients/${f.client_sa_id}`)}
-                    className="w-full flex items-center justify-between px-4 py-3 text-left transition-colors active:bg-white/5"
+                  <div key={f.id} className="flex items-center"
                     style={{ borderBottom: idx < g.items.length - 1 ? '1px solid rgba(255,255,255,0.04)' : 'none' }}>
-                    <div>
-                      <p className="text-[13px] font-semibold text-white">{f.client_name}</p>
-                      <p className="text-[10px] mt-0.5" style={{ color: 'rgba(255,255,255,0.25)' }}>
-                        {new Date(f.scheduled_at).toLocaleDateString('en-ZA', { dateStyle: 'medium' })}
-                      </p>
-                    </div>
-                    <span className="text-xs font-semibold px-2.5 py-1 rounded-lg flex-shrink-0"
-                      style={{ background: g.bg, color: g.color }}>
-                      {g.label}
-                    </span>
-                  </button>
+                    <button
+                      onClick={() => navigate(`/clients/${f.client_sa_id}`)}
+                      className="flex-1 flex items-center justify-between px-4 py-3 text-left transition-colors active:bg-white/5">
+                      <div>
+                        <p className="text-[13px] font-semibold text-white">{f.client_name}</p>
+                        <p className="text-[10px] mt-0.5" style={{ color: 'rgba(255,255,255,0.25)' }}>
+                          {new Date(f.scheduled_at).toLocaleDateString('en-ZA', { dateStyle: 'medium' })}
+                        </p>
+                      </div>
+                      <span className="text-xs font-semibold px-2.5 py-1 rounded-lg flex-shrink-0"
+                        style={{ background: g.bg, color: g.color }}>
+                        {g.label}
+                      </span>
+                    </button>
+                    <button
+                      onClick={() => setComposeTarget({ saId: f.client_sa_id, name: f.client_name || f.client_sa_id })}
+                      className="flex-shrink-0 w-9 h-9 flex items-center justify-center rounded-xl mr-2"
+                      style={{ background: 'rgba(37,211,102,0.1)', color: '#25D366' }}
+                      title="Message client">
+                      💬
+                    </button>
+                  </div>
                 ))}
               </div>
             ))}
@@ -1153,6 +1296,12 @@ export default function Dashboard() {
         item={selectedItem}
         onClose={() => setSelectedItem(null)}
         navigate={navigate}
+      />
+
+      {/* ── Quick compose sheet (FNA follow-ups) ─────────────────────── */}
+      <ComposeSheet
+        target={composeTarget}
+        onClose={() => setComposeTarget(null)}
       />
 
     </div>
