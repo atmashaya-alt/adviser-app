@@ -1010,16 +1010,6 @@ export default function Dashboard() {
         <PipelineBars data={funnelData} />
       </div>
 
-      {/* ── Work queue / attention feed ───────────────────────────────── */}
-      <div className="mx-4">
-        <AttentionFeed
-          items={attentionItems}
-          onSelect={setSelectedItem}
-          expanded={attExpanded}
-          setExpanded={setAttExpanded}
-        />
-      </div>
-
       {/* ── Recent leads ──────────────────────────────────────────────── */}
       <div className="mx-4 card overflow-hidden">
         <div className="px-4 pt-4 pb-3 flex items-center justify-between"
@@ -1062,6 +1052,16 @@ export default function Dashboard() {
             )}
           </div>
         )}
+      </div>
+
+      {/* ── Work queue / attention feed ───────────────────────────────── */}
+      <div className="mx-4">
+        <AttentionFeed
+          items={attentionItems}
+          onSelect={setSelectedItem}
+          expanded={attExpanded}
+          setExpanded={setAttExpanded}
+        />
       </div>
 
       {/* ── Protected clients ─────────────────────────────────────────── */}
