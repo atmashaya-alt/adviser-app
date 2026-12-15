@@ -92,6 +92,10 @@ export default function Calendar() {
   const [propStart, setPropStart]       = useState('');
   const [propEnd, setPropEnd]           = useState('');
   const [copiedToken, setCopiedToken]   = useState<string | null>(null);
+  const [cancelModal, setCancelModal]   = useState<Appointment | null>(null);
+  const [cancelCategory, setCancelCategory] = useState('');
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelError, setCancelError]   = useState('');
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data: { user } }) => {
@@ -160,17 +164,26 @@ export default function Calendar() {
     setSaving(false);
   }
 
-  async function cancelAppt(appt: Appointment) {
+  async function submitCancelModal() {
+    if (!cancelModal) return;
+    if (!cancelCategory) { setCancelError('Please select a reason category.'); return; }
+    if (cancelReason.trim().length < 20) { setCancelError('Please describe the reason (at least 20 characters).'); return; }
+    setCancelError('');
     setSaving(true);
-    await supabase.from('adviser_appointments')
-      .update({ cancelled_at: new Date().toISOString(), status: 'CANCELLED' })
-      .eq('id', appt.id);
-    // Re-open the slot so a human can assign a substitute manually
-    if (appt.slot_id) {
+    await supabase.from('adviser_appointments').update({
+      cancelled_at: new Date().toISOString(),
+      status: 'CANCELLED',
+      cancellation_category: cancelCategory,
+      cancellation_reason: cancelReason.trim(),
+    }).eq('id', cancelModal.id);
+    if (cancelModal.slot_id) {
       await supabase.from('appointment_slots')
         .update({ available: true, booked_for: null })
-        .eq('id', appt.slot_id);
+        .eq('id', cancelModal.slot_id);
     }
+    setCancelModal(null);
+    setCancelCategory('');
+    setCancelReason('');
     await loadAppointments(adviserId);
     setSaving(false);
   }
@@ -342,11 +355,11 @@ export default function Calendar() {
                                         {copiedToken === a.confirm_token ? '✓ Link copied' : '📋 Copy confirm link'}
                                       </button>
                                     )}
-                                    <button onClick={() => { if (window.confirm(`Cancel appointment with ${a.client_name}?`)) cancelAppt(a); }}
+                                    <button onClick={() => { setCancelModal(a); setCancelCategory(''); setCancelReason(''); setCancelError(''); }}
                                       disabled={saving}
                                       className="text-[9px] font-semibold px-2.5 py-1 rounded-lg disabled:opacity-30"
                                       style={{ background: 'rgba(248,113,113,0.08)', color: '#F87171', border: '1px solid rgba(248,113,113,0.15)' }}>
-                                      Cancel
+                                      Cancel appt
                                     </button>
                                   </div>
                                 )}
@@ -427,6 +440,74 @@ export default function Calendar() {
             </div>
           )}
         </>
+      )}
+
+      {/* ── Cancellation reason modal (adviser-initiated) ───────── */}
+      {cancelModal && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center" style={{ background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(8px)' }}>
+          <div className="w-full max-w-lg rounded-t-3xl pb-10"
+            style={{ background: '#071510', border: '1px solid rgba(255,255,255,0.08)', borderBottom: 'none', padding: '24px 20px 40px' }}>
+            <div className="flex items-start justify-between mb-4">
+              <div>
+                <div className="font-bold text-white text-base">Cancel Appointment</div>
+                <div className="text-[11px] mt-0.5" style={{ color: 'rgba(255,255,255,0.3)' }}>
+                  {cancelModal.client_name} · {new Date(cancelModal.start_at).toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long' })}
+                </div>
+              </div>
+              <button onClick={() => setCancelModal(null)} className="w-8 h-8 flex items-center justify-center rounded-full text-lg"
+                style={{ background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.4)' }}>×</button>
+            </div>
+
+            <div className="rounded-2xl p-3 mb-4 text-xs" style={{ background: 'rgba(248,113,113,0.07)', border: '1px solid rgba(248,113,113,0.2)', color: '#FCA5A5' }}>
+              ⚠️ Cancellations should only occur in an emergency or for a valid operational reason. The client will be notified and the slot re-opened.
+            </div>
+
+            {/* Category */}
+            <div className="mb-3">
+              <div className="text-[10px] font-bold uppercase tracking-widest mb-2" style={{ color: '#4A6B5E' }}>Reason category *</div>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { value: 'EMERGENCY',         label: '🚨 Emergency',           sub: 'Personal / family emergency' },
+                  { value: 'ADVISER_UNAVAILABLE',label: '🤒 Unavailable',         sub: 'Illness or travel' },
+                  { value: 'DOUBLE_BOOKING',     label: '📅 Scheduling conflict', sub: 'Double booking / overlap' },
+                  { value: 'OTHER',              label: '📝 Other',               sub: 'Describe below' },
+                ].map(opt => (
+                  <button key={opt.value} onClick={() => setCancelCategory(opt.value)}
+                    className="rounded-2xl px-3 py-2.5 text-left"
+                    style={{
+                      background: cancelCategory === opt.value ? 'rgba(248,113,113,0.12)' : 'rgba(255,255,255,0.03)',
+                      border: `1px solid ${cancelCategory === opt.value ? 'rgba(248,113,113,0.4)' : 'rgba(255,255,255,0.07)'}`,
+                    }}>
+                    <div className="text-[12px] font-semibold text-white">{opt.label}</div>
+                    <div className="text-[9px] mt-0.5" style={{ color: 'rgba(255,255,255,0.3)' }}>{opt.sub}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Reason text */}
+            <div className="mb-3">
+              <div className="text-[10px] font-bold uppercase tracking-widest mb-2" style={{ color: '#4A6B5E' }}>
+                Written reason * <span style={{ color: 'rgba(255,255,255,0.2)', fontWeight: 400 }}>(min 20 characters)</span>
+              </div>
+              <textarea value={cancelReason} onChange={e => { setCancelReason(e.target.value); setCancelError(''); }}
+                placeholder="Describe the reason for cancellation…" rows={3}
+                className="w-full rounded-2xl px-4 py-3 text-sm text-white resize-none outline-none"
+                style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)' }} />
+              <div className="text-[10px] mt-1 text-right" style={{ color: cancelReason.length >= 20 ? '#34D399' : 'rgba(255,255,255,0.2)' }}>
+                {cancelReason.length} / 20 min
+              </div>
+            </div>
+
+            {cancelError && <p className="text-[11px] mb-3" style={{ color: '#F87171' }}>{cancelError}</p>}
+
+            <button onClick={submitCancelModal} disabled={saving}
+              className="w-full py-3.5 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-40"
+              style={{ background: 'rgba(248,113,113,0.15)', color: '#F87171', border: '1px solid rgba(248,113,113,0.3)' }}>
+              {saving ? 'Cancelling…' : 'Confirm Cancellation'}
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Propose modal */}
