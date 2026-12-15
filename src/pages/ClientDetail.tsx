@@ -14,6 +14,7 @@ import FamilyTab from './client-detail/FamilyTab';
 import TasksTab from './client-detail/TasksTab';
 import CrmMeetingsTab from './client-detail/CrmMeetingsTab';
 import ShieldTab from './client-detail/ShieldTab';
+import CommsTab from './client-detail/CommsTab';
 import type {
   Client, RefEvent, FnaRecord, CaseStatus, Tab,
   InvestmentProfile, InvestmentRec, InvChangeLog, IntakeProfile, FamilyMember,
@@ -173,6 +174,7 @@ export default function ClientDetail() {
     { key: 'tasks',     label: 'Tasks' },
     { key: 'meetings',  label: 'Meet' },
     { key: 'shield',    label: '🛡 Shield' },
+    { key: 'comms',     label: '💬 Comms' },
   ];
 
   return (
@@ -328,6 +330,10 @@ export default function ClientDetail() {
           clientId={client.id!}
           willDocumentUrl={client.will_document_url}
         />
+      )}
+
+      {tab === 'comms' && (
+        <CommsTab clientSaId={saId!} clientId={client.id!} />
       )}
     </div>
   );

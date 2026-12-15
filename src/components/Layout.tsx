@@ -93,6 +93,7 @@ export default function Layout() {
   const [authResponses,     setAuthResponses]     = useState(0);
   const [shieldBadge,       setShieldBadge]       = useState(0);
   const [urgentShieldCount, setUrgentShieldCount] = useState(0);
+  const [contactBadge,      setContactBadge]      = useState(0);
   const [scrolled,      setScrolled]     = useState(false);
   const [moreOpen,      setBotOpen]      = useState(false);
   const [burgerOpen,    setBurgerOpen]   = useState(false);
@@ -109,6 +110,8 @@ export default function Layout() {
         .then(({count}) => setShieldBadge(count||0));
       supabase.from('tasks').select('id',{count:'exact',head:true}).eq('task_type','shield_request').eq('assignee_id',user.id).eq('status','todo').eq('priority','urgent')
         .then(({count}) => setUrgentShieldCount(count||0));
+      supabase.from('contact_requests').select('id',{count:'exact',head:true}).eq('adviser_id',user.id).eq('status','unread')
+        .then(({count}) => setContactBadge(count||0));
     });
   }, []);
 
@@ -134,7 +137,7 @@ export default function Layout() {
     closeAll();
   }
 
-  const totalBadge = (unread || 0) + (authResponses || 0);
+  const totalBadge = (unread || 0) + (authResponses || 0) + (contactBadge || 0);
 
   return (
     <div className="min-h-screen flex flex-col" style={{background:'transparent'}}>
@@ -228,6 +231,7 @@ export default function Layout() {
               {[
                 { label:'Inbox', icon:'🔔', path:'/inbox', badge: unread },
                 { label:'Auth Requests', icon:'🔐', path:'/auth-requests', badge: authResponses },
+                { label:'Client Messages', icon:'💬', path:'/clients', badge: contactBadge },
               ].map(item => (
                 <button key={item.path} onClick={() => { closeAll(); navigate(item.path); }}
                   className="w-full flex items-center justify-between px-4 py-3.5 text-sm"
