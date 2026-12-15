@@ -89,9 +89,10 @@ function GridIcon({ active }: { active: boolean }) {
 
 export default function Layout() {
   const navigate = useNavigate();
-  const [unread,        setUnread]       = useState(0);
-  const [authResponses, setAuthResponses] = useState(0);
-  const [shieldBadge,   setShieldBadge]  = useState(0);
+  const [unread,            setUnread]           = useState(0);
+  const [authResponses,     setAuthResponses]     = useState(0);
+  const [shieldBadge,       setShieldBadge]       = useState(0);
+  const [urgentShieldCount, setUrgentShieldCount] = useState(0);
   const [scrolled,      setScrolled]     = useState(false);
   const [moreOpen,      setBotOpen]      = useState(false);
   const [burgerOpen,    setBurgerOpen]   = useState(false);
@@ -106,6 +107,8 @@ export default function Layout() {
         .then(({count}) => setAuthResponses(count||0));
       supabase.from('tasks').select('id',{count:'exact',head:true}).eq('task_type','shield_request').eq('assignee_id',user.id).eq('status','todo')
         .then(({count}) => setShieldBadge(count||0));
+      supabase.from('tasks').select('id',{count:'exact',head:true}).eq('task_type','shield_request').eq('assignee_id',user.id).eq('status','todo').eq('priority','urgent')
+        .then(({count}) => setUrgentShieldCount(count||0));
     });
   }, []);
 
@@ -326,7 +329,9 @@ export default function Layout() {
                   <span className="text-[9px] font-semibold text-center leading-tight" style={{color:'rgba(255,255,255,0.65)'}}>{p.label}</span>
                   {p.to === '/tasks' && shieldBadge > 0 && (
                     <span className="absolute top-1.5 right-1.5 w-4 h-4 text-[7px] font-black rounded-full flex items-center justify-center"
-                      style={{background:'#EF4444', color:'#fff'}}>{shieldBadge > 9 ? '9+' : shieldBadge}</span>
+                      style={{background: urgentShieldCount > 0 ? '#EF4444' : '#FBBF24', color: urgentShieldCount > 0 ? '#fff' : '#0F1E19'}}>
+                      {shieldBadge > 9 ? '9+' : shieldBadge}
+                    </span>
                   )}
                 </button>
               ))}

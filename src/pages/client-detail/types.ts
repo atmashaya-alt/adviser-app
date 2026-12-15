@@ -1,11 +1,13 @@
 import type { RiskCategory, WrapperType } from '../../lib/investmentHelpers';
 
 export type Client = {
+  id?: string;
   sa_id_number: string; full_name?: string; phone_number?: string;
   email?: string; adviser_name?: string; insurer?: string; product?: string;
   monthly_premium?: number; status?: string; next_review_date?: string;
   date_of_birth?: string; province?: string; employer?: string; lead_source?: string;
   referral_code?: string; wellness_score?: number; wellness_score_updated_at?: string;
+  will_document_url?: string | null;
   // Foreign national fields
   id_type?: string; nationality?: string; country_of_issue?: string;
   permit_type?: string; permit_expiry_date?: string;
@@ -81,7 +83,7 @@ export type CaseStatus = {
   policy_issued_at?: string; first_premium_at?: string; policy_active_at?: string;
 };
 
-export type Tab = 'profile' | 'info' | 'fna' | 'disclosure' | 'quotes' | 'underwriting' | 'investment' | 'intake' | 'family' | 'tasks' | 'meetings';
+export type Tab = 'profile' | 'info' | 'fna' | 'disclosure' | 'quotes' | 'underwriting' | 'investment' | 'intake' | 'family' | 'tasks' | 'meetings' | 'shield';
 
 export interface InvestmentProfile {
   id?: string;
