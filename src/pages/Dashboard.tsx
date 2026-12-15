@@ -67,36 +67,36 @@ type FollowUp = {
 const FUNNEL = [
   {
     key: 'fact_finding',
-    label: 'Fact Finding',
-    sublabel: '1st Appointment',
+    label: 'Fact Find',
+    sublabel: '1st Appt',
     color: '#0891B2',
     stages: ['PROFILE_CREATED', 'INFO_GATHERING'],
   },
   {
     key: 'fna',
     label: 'FNA',
-    sublabel: 'Needs Analysis',
+    sublabel: 'Analysis',
     color: '#7C3AED',
     stages: ['FNA_IN_PROGRESS', 'FNA_COMPLETE'],
   },
   {
     key: 'quotes',
     label: 'Quotes',
-    sublabel: 'Quotes done',
+    sublabel: 'Quoting',
     color: '#D97706',
     stages: ['QUOTES_REQUESTED', 'QUOTES_RECEIVED'],
   },
   {
     key: 'presentations',
-    label: 'Presentations',
-    sublabel: '2nd Appointment',
+    label: 'Present',
+    sublabel: '2nd Appt',
     color: '#2563EB',
     stages: ['RECOMMENDATION_PRESENTED', 'SOLUTION_SELECTED'],
   },
   {
     key: 'pending',
     label: 'Pending',
-    sublabel: 'Submitted cases',
+    sublabel: 'Submitted',
     color: '#F59E0B',
     stages: [
       'DOCUMENTS_SUBMITTED', 'MEDICALS_REQUESTED', 'MEDICALS_COMPLETE',
@@ -106,14 +106,14 @@ const FUNNEL = [
   {
     key: 'sales',
     label: 'Sales',
-    sublabel: 'Issued business',
+    sublabel: 'Issued',
     color: '#059669',
     stages: ['POLICY_ISSUED', 'FIRST_PREMIUM', 'POLICY_ACTIVE'],
   },
   {
     key: 'no_sale',
     label: 'No Sale',
-    sublabel: 'Not closed',
+    sublabel: 'Closed out',
     color: '#DC2626',
     stages: ['NO_SALE'],
   },
@@ -125,163 +125,11 @@ const STAGE_TO_GROUP: Record<string, typeof FUNNEL[number]> = Object.fromEntries
   FUNNEL.flatMap(f => (f.stages as readonly string[]).map(s => [s, f]))
 );
 
-// ── Activity ring ─────────────────────────────────────────────────────────────
+// ── Monthly goal ──────────────────────────────────────────────────────────────
 
 const MONTHLY_SEEN_GOAL = 100;
 
-function arcPath(cx: number, cy: number, r: number, pct: number) {
-  const c = Math.min(pct, 0.9999);
-  const angle = (deg: number) => {
-    const rad = (deg - 90) * Math.PI / 180;
-    return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
-  };
-  const s = angle(0), e = angle(c * 360);
-  return `M ${s.x} ${s.y} A ${r} ${r} 0 ${c > 0.5 ? 1 : 0} 1 ${e.x} ${e.y}`;
-}
-
-function ActivityRing({ seen, goal }: { seen: number; goal: number }) {
-  const pct = seen / goal;
-  const col = pct >= 0.67 ? '#059669' : pct >= 0.33 ? '#D97706' : '#C9A96E';
-  const cx = 44, cy = 44, r = 32, sw = 7;
-  return (
-    <svg width="88" height="88" viewBox="0 0 88 88" className="flex-shrink-0">
-      <circle cx={cx} cy={cy} r={r} fill="none" stroke="#1A2E26" strokeWidth={sw} />
-      {seen > 0 && <path d={arcPath(cx, cy, r, pct)} fill="none" stroke={col} strokeWidth={sw} strokeLinecap="round" />}
-      <text x={cx} y={cy - 4} textAnchor="middle" fill="white" fontSize="16" fontWeight="bold" fontFamily="sans-serif">
-        {seen}
-      </text>
-      <text x={cx} y={cy + 10} textAnchor="middle" fill="#4A6B5E" fontSize="7" fontFamily="sans-serif">
-        seen
-      </text>
-      <text x={cx} y={cy + 21} textAnchor="middle" fill={col} fontSize="7" fontWeight="bold" fontFamily="sans-serif">
-        / {goal} goal
-      </text>
-    </svg>
-  );
-}
-
-// ── Pipeline bar ──────────────────────────────────────────────────────────────
-
-type PipelineGroup = {
-  key: string;
-  label: string;
-  sublabel: string;
-  color: string;
-  clients: CaseRow[];
-};
-
-function PipelineBar({ groups, total, onClient }: {
-  groups: PipelineGroup[];
-  total: number;
-  onClient: (saId: string) => void;
-}) {
-  const [activeKey, setActiveKey] = useState<string | null>(null);
-
-  const toggle = (key: string) => setActiveKey(prev => prev === key ? null : key);
-
-  // Build hard-stop gradient
-  const stops: string[] = [];
-  let cum = 0;
-  groups.forEach(g => {
-    const pct0 = total > 0 ? (cum / total * 100).toFixed(2) : '0.00';
-    cum += g.clients.length;
-    const pct1 = total > 0 ? (cum / total * 100).toFixed(2) : '100.00';
-    stops.push(`${g.color} ${pct0}%`);
-    stops.push(`${g.color} ${pct1}%`);
-  });
-  const gradient = `linear-gradient(to right,${stops.join(',')})`;
-
-  if (total === 0) return null;
-
-  return (
-    <div className="space-y-2.5">
-      {/* Bar card */}
-      <div className="card p-4">
-        <div className="flex items-baseline justify-between mb-3">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-wider mb-1" style={{color:'#4A6B5E'}}>Pipeline</p>
-            <p className="text-white text-xl font-black leading-none">
-              {total}
-              <span className="text-sm font-normal ml-1.5" style={{color:'rgba(255,255,255,0.35)'}}>active prospects</span>
-            </p>
-          </div>
-        </div>
-
-        {/* Gradient bar */}
-        <div
-          className="w-full rounded-full cursor-pointer mb-3.5"
-          style={{height:10, background: gradient}}
-        />
-
-        {/* Legend */}
-        <div className="flex flex-wrap gap-x-3 gap-y-1.5">
-          {groups.map(g => (
-            <button
-              key={g.key}
-              onClick={() => toggle(g.key)}
-              className="flex items-center gap-1.5"
-            >
-              <div className="w-2 h-2 rounded-full flex-shrink-0" style={{background: g.color}} />
-              <span className="text-[10px] font-semibold" style={{color: activeKey === g.key ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.4)'}}>
-                {g.label}
-              </span>
-              <span className="text-[10px] font-black tabular-nums" style={{color: activeKey === g.key ? '#34D399' : 'rgba(255,255,255,0.65)'}}>
-                {g.clients.length}
-              </span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Expandable stage rows */}
-      <div className="card overflow-hidden">
-        {groups.map((g, idx) => (
-          <div key={g.key} style={{borderBottom: idx < groups.length - 1 ? '1px solid rgba(255,255,255,0.05)' : 'none'}}>
-            <button
-              className="w-full flex items-center justify-between px-4 py-3.5 transition-colors active:bg-white/5"
-              style={{background: activeKey === g.key ? 'rgba(255,255,255,0.03)' : 'transparent'}}
-              onClick={() => toggle(g.key)}
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-0.5 h-6 rounded-full flex-shrink-0" style={{background: g.color}} />
-                <div className="text-left">
-                  <p className="text-[12px] font-bold" style={{color:'rgba(255,255,255,0.82)'}}>{g.label}</p>
-                  <p className="text-[9px] font-medium mt-0.5" style={{color:'rgba(255,255,255,0.28)'}}>{g.sublabel}</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <span className="text-lg font-black tabular-nums" style={{color: g.color}}>{g.clients.length}</span>
-                <span
-                  className="text-[10px] transition-transform duration-200 inline-block"
-                  style={{color:'rgba(255,255,255,0.2)', transform: activeKey === g.key ? 'rotate(180deg)' : 'rotate(0deg)'}}>
-                  ▾
-                </span>
-              </div>
-            </button>
-
-            {/* Expanded clients */}
-            {activeKey === g.key && (
-              <div className="px-4 pb-3 space-y-1.5">
-                {g.clients.map(c => (
-                  <button
-                    key={c.sa_id_number}
-                    onClick={() => onClient(c.sa_id_number)}
-                    className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left active:bg-white/5 transition-colors"
-                    style={{background:'rgba(255,255,255,0.04)', border:'1px solid rgba(255,255,255,0.06)'}}>
-                    <span className="text-[12px] font-semibold" style={{color:'rgba(255,255,255,0.75)'}}>{c.full_name}</span>
-                    <span className="text-[11px]" style={{color:'rgba(255,255,255,0.18)'}}>›</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-// ── Needs Attention meta ─────────────────────────────────────────────────────
+// ── Needs Attention meta ──────────────────────────────────────────────────────
 
 const ATTENTION_META: Record<AttentionCategory, { label: string; icon: string; color: string }> = {
   APPOINTMENT:    { label: 'Appointment',    icon: '📅', color: '#0891B2' },
@@ -292,6 +140,180 @@ const ATTENTION_META: Record<AttentionCategory, { label: string; icon: string; c
   SUBMISSION:     { label: 'Submission',     icon: '📤', color: '#059669' },
   FNA:            { label: 'FNA',            icon: '📊', color: '#6366F1' },
 };
+
+// ── Sub-components ────────────────────────────────────────────────────────────
+
+function StatTile({
+  value, label, color = '#C9A96E', sub, onClick,
+}: {
+  value: number | string;
+  label: string;
+  color?: string;
+  sub?: string;
+  onClick?: () => void;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className="flex flex-col justify-between p-4 rounded-2xl text-left w-full h-full"
+      style={{ background: '#0E1C16', border: '1px solid rgba(255,255,255,0.07)' }}
+    >
+      <div className="text-[28px] font-black leading-none tabular-nums" style={{ color }}>{value}</div>
+      <div className="mt-2">
+        <div className="text-[11px] font-semibold leading-snug" style={{ color: 'rgba(255,255,255,0.65)' }}>{label}</div>
+        {sub && <div className="text-[9px] mt-0.5 font-medium" style={{ color: 'rgba(255,255,255,0.25)' }}>{sub}</div>}
+      </div>
+    </button>
+  );
+}
+
+function FunnelStrip({ data }: { data: { key: string; label: string; sublabel: string; color: string; count: number }[] }) {
+  const [active, setActive] = useState<string | null>(null);
+  const total = data.reduce((s, d) => s + d.count, 0);
+  if (total === 0) return null;
+
+  return (
+    <div className="card p-4 space-y-3">
+      <div className="flex items-baseline justify-between">
+        <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: '#4A6B5E' }}>Funnel</span>
+        <span className="text-white font-black text-sm">{total} <span className="font-normal text-xs" style={{ color: 'rgba(255,255,255,0.3)' }}>active</span></span>
+      </div>
+
+      {/* Segmented bar */}
+      <div className="flex gap-0.5 rounded-full overflow-hidden h-2.5">
+        {data.filter(d => d.count > 0).map(d => (
+          <button
+            key={d.key}
+            onClick={() => setActive(active === d.key ? null : d.key)}
+            className="transition-opacity"
+            style={{
+              background: d.color,
+              width: `${(d.count / total) * 100}%`,
+              opacity: active && active !== d.key ? 0.35 : 1,
+              minWidth: d.count > 0 ? '4px' : '0',
+            }}
+          />
+        ))}
+      </div>
+
+      {/* Stage labels */}
+      <div className="grid gap-y-1.5" style={{ gridTemplateColumns: `repeat(${Math.min(data.filter(d=>d.count>0).length, 4)}, 1fr)` }}>
+        {data.filter(d => d.count > 0).map(d => (
+          <button
+            key={d.key}
+            onClick={() => setActive(active === d.key ? null : d.key)}
+            className="flex flex-col items-start gap-0.5 py-1 px-1 rounded-lg transition-all"
+            style={{ background: active === d.key ? `${d.color}15` : 'transparent' }}
+          >
+            <div className="flex items-center gap-1.5">
+              <div className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: d.color }} />
+              <span className="text-[9px] font-bold uppercase tracking-wide" style={{ color: active === d.key ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.4)' }}>{d.label}</span>
+            </div>
+            <span className="text-[16px] font-black tabular-nums leading-none pl-3" style={{ color: d.color }}>{d.count}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function PriorityCard({ item, onClick }: { item: AttentionItem; onClick: () => void }) {
+  const meta = ATTENTION_META[item.category];
+  const isOverdue = item.urgency === 'overdue';
+  const borderCol = isOverdue ? '#EF4444' : '#F59E0B';
+  return (
+    <button
+      onClick={onClick}
+      className="w-full flex items-start gap-3 p-3.5 rounded-2xl text-left transition-all active:scale-[0.98]"
+      style={{
+        background: `${borderCol}08`,
+        border: `1px solid ${borderCol}30`,
+      }}
+    >
+      <span className="flex-shrink-0 w-9 h-9 rounded-xl flex items-center justify-center text-base"
+        style={{ background: `${meta.color}18` }}>
+        {meta.icon}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2 mb-0.5">
+          <span className="text-[12px] font-bold text-white truncate">{item.clientName}</span>
+          <span className="text-[8px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded flex-shrink-0"
+            style={{ background: `${borderCol}20`, color: borderCol }}>
+            {isOverdue ? 'Overdue' : 'Due soon'}
+          </span>
+        </div>
+        <p className="text-[11px] leading-snug" style={{ color: 'rgba(255,255,255,0.45)' }}>{item.description}</p>
+      </div>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" className="flex-shrink-0 mt-1">
+        <path d="M9 18l6-6-6-6" stroke="rgba(255,255,255,0.2)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+      </svg>
+    </button>
+  );
+}
+
+function FullAttentionList({ items, onNavigate, expanded, setExpanded }: {
+  items: AttentionItem[];
+  onNavigate: (href: string) => void;
+  expanded: boolean;
+  setExpanded: (v: boolean) => void;
+}) {
+  const visible = expanded ? items : items.slice(0, 5);
+  if (items.length === 0) return null;
+  return (
+    <div className="card overflow-hidden">
+      <div className="px-4 pt-4 pb-3.5 flex items-center justify-between"
+        style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-wider mb-1" style={{ color: '#4A6B5E' }}>All Attention Items</p>
+          <p className="text-white font-bold text-sm">
+            {items.length} <span className="font-normal text-xs" style={{ color: 'rgba(255,255,255,0.35)' }}>matters</span>
+          </p>
+        </div>
+        {items.length > 5 && (
+          <button onClick={() => setExpanded(!expanded)}
+            className="text-xs font-semibold px-3 py-1.5 rounded-xl"
+            style={{ background: 'rgba(255,255,255,0.05)', color: 'rgba(255,255,255,0.5)', border: '1px solid rgba(255,255,255,0.08)' }}>
+            {expanded ? 'Less' : `+${items.length - 5} more`}
+          </button>
+        )}
+      </div>
+      <div>
+        {visible.map((item, idx) => {
+          const meta = ATTENTION_META[item.category];
+          return (
+            <button key={item.id} onClick={() => onNavigate(item.href)}
+              className="w-full flex items-start gap-3 px-4 py-3.5 text-left transition-colors active:bg-white/5"
+              style={{ borderBottom: idx < visible.length - 1 ? '1px solid rgba(255,255,255,0.04)' : 'none' }}>
+              <span className="flex-shrink-0 w-7 h-7 rounded-lg flex items-center justify-center text-sm mt-0.5"
+                style={{ background: `${meta.color}18` }}>
+                {meta.icon}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 mb-0.5 flex-wrap">
+                  {item.urgency !== 'normal' && (
+                    <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: URGENCY_STYLE[item.urgency].dot }} />
+                  )}
+                  <p className="text-[13px] font-semibold text-white truncate">{item.clientName}</p>
+                  <span className="text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded flex-shrink-0"
+                    style={{ background: `${meta.color}18`, color: meta.color }}>
+                    {meta.label}
+                  </span>
+                  {item.urgency !== 'normal' && (
+                    <span className="text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded flex-shrink-0"
+                      style={{ background: `${URGENCY_STYLE[item.urgency].dot}18`, color: URGENCY_STYLE[item.urgency].dot }}>
+                      {URGENCY_STYLE[item.urgency].label}
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11.5px] leading-snug" style={{ color: 'rgba(255,255,255,0.40)' }}>{item.description}</p>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 // ── Main ──────────────────────────────────────────────────────────────────────
 
@@ -304,6 +326,7 @@ export default function Dashboard() {
   const [attentionItems, setAttentionItems] = useState<AttentionItem[]>([]);
   const [loading, setLoading]       = useState(true);
   const [followUps, setFollowUps]   = useState<FollowUp[]>([]);
+  const [attExpanded, setAttExpanded] = useState(false);
 
   const loadAttentionItems = useCallback(async (uid: string, nameMap: Record<string, string>) => {
     try {
@@ -328,7 +351,7 @@ export default function Dashboard() {
       ]);
 
       const items: AttentionItem[] = [];
-      const myClients = new Set(Object.keys(nameMap)); // clients table is RLS-scoped to this adviser now
+      const myClients = new Set(Object.keys(nameMap));
       const bookedSaIds = new Set((apptBookedRes.data || []).map((a: { client_sa_id: string }) => a.client_sa_id));
 
       (apptRes.data || []).forEach((a: { id: string; requester_name: string; requester_sa_id: string | null; status: string; created_at: string }) => {
@@ -351,10 +374,6 @@ export default function Dashboard() {
         });
       });
 
-      // Disclosures sent, client hasn't confirmed yet — escalating urgency,
-      // re-evaluated in 3-hour bands (the nudge cadence you asked for; no
-      // automated messaging fires yet, but the urgency here is what would
-      // drive it).
       const discByClient = new Map<string, { id: string; disclosure_complete: boolean; client_confirmed: boolean; disclosure_completed_at: string | null; updated_at: string }>();
       (uwRes.data || []).forEach((u: { id: string; client_sa_id: string; disclosure_complete: boolean; client_confirmed: boolean; disclosure_completed_at: string | null; updated_at: string }) => {
         discByClient.set(u.client_sa_id, u);
@@ -365,7 +384,7 @@ export default function Dashboard() {
             clientName: nameMap[u.client_sa_id] || u.client_sa_id, saId: u.client_sa_id,
             description: `Disclosures sent ${fmtElapsed(since)} ago — client hasn't confirmed in Covey yet`,
             since, href: `/clients/${u.client_sa_id}`,
-            urgency: urgencyTier(since, 3), // overdue past 3h, warning from ~2h — matches "check every 3 hours"
+            urgency: urgencyTier(since, 3),
           });
         }
       });
@@ -379,23 +398,20 @@ export default function Dashboard() {
         case_submitted_at: string | null; underwriting_started_at: string | null; underwriting_decision_at: string | null;
         policy_issued_at: string | null; first_premium_at: string | null; policy_active_at: string | null;
       }) => {
-        if (!myClients.has(c.sa_id_number)) return; // client_case_status has no adviser scoping of its own
+        if (!myClients.has(c.sa_id_number)) return;
         const clientName = nameMap[c.sa_id_number] || c.sa_id_number;
 
-        // First appointment target: 2-5 days from profile creation
         if (c.current_stage === 'PROFILE_CREATED' && c.profile_created_at && !bookedSaIds.has(c.sa_id_number)) {
           const elapsedH = hoursSince(c.profile_created_at);
-          if (elapsedH >= 48) { // only surface once we're inside/past the 2-5 day window
+          if (elapsedH >= 48) {
             items.push({
               id: `fna-appt-${c.sa_id_number}`, category: 'APPOINTMENT', clientName, saId: c.sa_id_number,
               description: `No first appointment booked yet — ${fmtElapsed(c.profile_created_at)} since profile created`,
               since: c.profile_created_at, href: `/clients/${c.sa_id_number}`,
-              urgency: urgencyTier(c.profile_created_at, 120), // 5 days
+              urgency: urgencyTier(c.profile_created_at, 120),
             });
           }
         }
-
-        // FNA turnaround target: 48h from first appointment / info gathering to FNA complete
         if (c.fna_started_at && !c.fna_complete_at) {
           items.push({
             id: `fna-turn-${c.sa_id_number}`, category: 'FNA', clientName, saId: c.sa_id_number,
@@ -404,8 +420,6 @@ export default function Dashboard() {
             urgency: urgencyTier(c.fna_started_at, 48),
           });
         }
-
-        // Disclosures not yet finalised by you, target 24h from FNA complete
         const disc = discByClient.get(c.sa_id_number);
         if (c.fna_complete_at && !disc?.disclosure_complete) {
           items.push({
@@ -415,7 +429,6 @@ export default function Dashboard() {
             urgency: urgencyTier(c.fna_complete_at, 24),
           });
         }
-
         if (c.quotes_requested_at && !c.quotes_received_at) {
           items.push({
             id: `quote-${c.sa_id_number}`, category: 'QUOTING', clientName, saId: c.sa_id_number,
@@ -423,8 +436,6 @@ export default function Dashboard() {
             since: c.quotes_requested_at, href: `/clients/${c.sa_id_number}`, urgency: 'normal',
           });
         }
-
-        // Client hasn't confirmed reviewing quotes yet
         if (c.quotes_received_at && !c.quotes_confirmed_at && !c.recommendation_presented_at) {
           items.push({
             id: `quote-confirm-${c.sa_id_number}`, category: 'QUOTING', clientName, saId: c.sa_id_number,
@@ -433,38 +444,28 @@ export default function Dashboard() {
             urgency: urgencyTier(c.quotes_received_at, 72),
           });
         }
-
-        // Decision window: 3 days from recommendation presented to solution selected
         if (c.recommendation_presented_at && !c.solution_selected_at) {
           items.push({
             id: `decision-${c.sa_id_number}`, category: 'QUOTING', clientName, saId: c.sa_id_number,
             description: `Recommendation presented ${fmtElapsed(c.recommendation_presented_at)} ago — awaiting client decision`,
             since: c.recommendation_presented_at, href: `/clients/${c.sa_id_number}`,
-            urgency: urgencyTier(c.recommendation_presented_at, 72), // 3 days
+            urgency: urgencyTier(c.recommendation_presented_at, 72),
           });
         }
-
-        // Overarching target: Solution Selected → Policy Active should take
-        // 15–20 days, 25–30 at the absolute worst — this whole window is in
-        // our control and a client sitting exposed for months isn't
-        // acceptable. Warning from 15 days, overdue past 20.
         if (c.solution_selected_at && !c.policy_active_at) {
           items.push({
             id: `placement-${c.sa_id_number}`, category: 'SUBMISSION', clientName, saId: c.sa_id_number,
             description: `${fmtElapsed(c.solution_selected_at)} since solution selected — target is 15–20 days to policy active`,
             since: c.solution_selected_at, href: `/clients/${c.sa_id_number}`,
-            urgency: urgencyTier(c.solution_selected_at, 480), // 20 days; warning kicks in at 14 days (70%)
+            urgency: urgencyTier(c.solution_selected_at, 480),
           });
         }
-
-        // Granular sub-stage gaps within that window, so it's clear exactly
-        // where a case is stuck rather than just "it's been a while".
         if (c.documents_submitted_at && !c.case_submitted_at) {
           items.push({
             id: `sub1-${c.sa_id_number}`, category: 'SUBMISSION', clientName, saId: c.sa_id_number,
             description: `Documents in ${fmtElapsed(c.documents_submitted_at)} ago — case not yet submitted to insurer`,
             since: c.documents_submitted_at, href: `/clients/${c.sa_id_number}`,
-            urgency: urgencyTier(c.documents_submitted_at, 24), // 1 day
+            urgency: urgencyTier(c.documents_submitted_at, 24),
           });
         }
         if (c.medicals_requested_at && !c.medicals_complete_at) {
@@ -472,23 +473,23 @@ export default function Dashboard() {
             id: `medicals-${c.sa_id_number}`, category: 'SUBMISSION', clientName, saId: c.sa_id_number,
             description: `Medical assessment requested ${fmtElapsed(c.medicals_requested_at)} ago — not yet complete`,
             since: c.medicals_requested_at, href: `/clients/${c.sa_id_number}`,
-            urgency: urgencyTier(c.medicals_requested_at, 120), // 5 days
+            urgency: urgencyTier(c.medicals_requested_at, 120),
           });
         }
         if (c.case_submitted_at && !c.underwriting_started_at) {
           items.push({
             id: `sub2-${c.sa_id_number}`, category: 'SUBMISSION', clientName, saId: c.sa_id_number,
-            description: `Case submitted ${fmtElapsed(c.case_submitted_at)} ago — underwriting not yet started, worth chasing`,
+            description: `Case submitted ${fmtElapsed(c.case_submitted_at)} ago — underwriting not yet started`,
             since: c.case_submitted_at, href: `/clients/${c.sa_id_number}`,
-            urgency: urgencyTier(c.case_submitted_at, 72), // 3 days
+            urgency: urgencyTier(c.case_submitted_at, 72),
           });
         }
         if (c.underwriting_started_at && !c.underwriting_decision_at) {
           items.push({
             id: `uw-decision-${c.sa_id_number}`, category: 'UNDERWRITING', clientName, saId: c.sa_id_number,
-            description: `Underwriting started ${fmtElapsed(c.underwriting_started_at)} ago — no decision yet, worth chasing the insurer`,
+            description: `Underwriting started ${fmtElapsed(c.underwriting_started_at)} ago — no decision yet`,
             since: c.underwriting_started_at, href: `/clients/${c.sa_id_number}`,
-            urgency: urgencyTier(c.underwriting_started_at, 168), // 7 days
+            urgency: urgencyTier(c.underwriting_started_at, 168),
           });
         }
         if (c.underwriting_decision_at && !c.policy_issued_at) {
@@ -496,7 +497,7 @@ export default function Dashboard() {
             id: `policy-issue-${c.sa_id_number}`, category: 'SUBMISSION', clientName, saId: c.sa_id_number,
             description: `Underwriting decision ${fmtElapsed(c.underwriting_decision_at)} ago — policy not yet issued`,
             since: c.underwriting_decision_at, href: `/clients/${c.sa_id_number}`,
-            urgency: urgencyTier(c.underwriting_decision_at, 72), // 3 days
+            urgency: urgencyTier(c.underwriting_decision_at, 72),
           });
         }
         if (c.policy_issued_at && !c.first_premium_at) {
@@ -504,7 +505,7 @@ export default function Dashboard() {
             id: `first-premium-${c.sa_id_number}`, category: 'SUBMISSION', clientName, saId: c.sa_id_number,
             description: `Policy issued ${fmtElapsed(c.policy_issued_at)} ago — first premium not yet collected`,
             since: c.policy_issued_at, href: `/clients/${c.sa_id_number}`,
-            urgency: urgencyTier(c.policy_issued_at, 72), // 3 days
+            urgency: urgencyTier(c.policy_issued_at, 72),
           });
         }
       });
@@ -522,13 +523,11 @@ export default function Dashboard() {
 
       items.sort((a, b) => URGENCY_RANK[a.urgency] - URGENCY_RANK[b.urgency] || new Date(a.since).getTime() - new Date(b.since).getTime());
       setAttentionItems(items);
-    } catch { /* one of the source tables not yet reachable — show what we have */ }
+    } catch { /* one of the source tables not yet reachable */ }
   }, []);
 
   useEffect(() => {
     async function load() {
-      const ms = new Date(new Date(new Date().setDate(1)).setHours(0,0,0,0)).toISOString();
-
       const { data: userData } = await supabase.auth.getUser();
       const user = userData.user;
       const uid = user?.id || '';
@@ -540,7 +539,6 @@ export default function Dashboard() {
         supabase.from('clients').select('sa_id_number,full_name'),
       ]);
       setName(user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Adviser');
-
       setLeads((leadsRes.data || []) as LeadClient[]);
 
       const nameMap: Record<string, string> = {};
@@ -552,10 +550,8 @@ export default function Dashboard() {
           .map(c => ({ ...c, full_name: nameMap[c.sa_id_number] || c.sa_id_number }))
       );
 
-
       if (uid) await loadAttentionItems(uid, nameMap);
 
-      // Load FNA follow-up notifications for this adviser
       try {
         const { data: fuData } = await supabase
           .from('client_notifications')
@@ -568,11 +564,11 @@ export default function Dashboard() {
             .from('clients')
             .select('sa_id_number,full_name')
             .in('sa_id_number', saIds);
-          const nameMap: Record<string, string> = {};
+          const nm: Record<string, string> = {};
           (clientNames ?? []).forEach((c: { sa_id_number: string; full_name: string }) => {
-            nameMap[c.sa_id_number] = c.full_name;
+            nm[c.sa_id_number] = c.full_name;
           });
-          setFollowUps((fuData as FollowUp[]).map(f => ({ ...f, client_name: nameMap[f.client_sa_id] ?? f.client_sa_id })));
+          setFollowUps((fuData as FollowUp[]).map(f => ({ ...f, client_name: nm[f.client_sa_id] ?? f.client_sa_id })));
         }
       } catch { /* table not yet created */ }
 
@@ -583,9 +579,24 @@ export default function Dashboard() {
 
   // ── Computed ───────────────────────────────────────────────────────────────
 
-  const seenThisMonth = useMemo(
+  const activePipeline = useMemo(
     () => cases.filter(c => ALL_FUNNEL_STAGES.includes(c.current_stage)).length,
     [cases],
+  );
+
+  const issuedClients = useMemo(
+    () => cases.filter(c => (['POLICY_ISSUED','FIRST_PREMIUM','POLICY_ACTIVE'] as string[]).includes(c.current_stage)),
+    [cases],
+  );
+
+  const overdueCount = useMemo(
+    () => attentionItems.filter(i => i.urgency === 'overdue').length,
+    [attentionItems],
+  );
+
+  const priorityItems = useMemo(
+    () => attentionItems.filter(i => i.urgency === 'overdue' || i.urgency === 'warning').slice(0, 3),
+    [attentionItems],
   );
 
   const funnelData = useMemo(() => {
@@ -597,110 +608,182 @@ export default function Dashboard() {
     }));
   }, [cases]);
 
-  const pipelineGroups = useMemo(() => FUNNEL
-    .map(f => ({ ...f, clients: cases.filter(c => ([...f.stages] as string[]).includes(c.current_stage)) }))
-    .filter(g => g.clients.length > 0), [cases]);
-
   const now = new Date();
-  const greeting = now.getHours() < 12 ? 'Good morning' : now.getHours() < 17 ? 'Good afternoon' : 'Good evening';
+  const hour = now.getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const dateStr = now.toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long' });
+  const firstName = name.split(' ')[0];
 
   // ── Loading ────────────────────────────────────────────────────────────────
 
   if (loading) return (
     <div className="px-4 pt-6 max-w-lg mx-auto space-y-4">
-      <div className="h-7 bg-[#1A2E26] rounded-xl animate-pulse w-44" />
-      <div className="h-10 bg-[#1A2E26] rounded-2xl animate-pulse" />
-      {Array.from({ length: 5 }).map((_, i) => (
-        <div key={i} className="h-32 bg-[#1A2E26] rounded-2xl animate-pulse" />
-      ))}
+      <div className="h-7 rounded-xl animate-pulse w-44" style={{ background: '#0E1C16' }} />
+      <div className="grid grid-cols-2 gap-3">
+        {[1,2,3,4].map(i => <div key={i} className="h-24 rounded-2xl animate-pulse" style={{ background: '#0E1C16' }} />)}
+      </div>
+      {[1,2,3].map(i => <div key={i} className="h-28 rounded-2xl animate-pulse" style={{ background: '#0E1C16' }} />)}
     </div>
   );
 
-  const issuedClients = cases.filter(c => (['POLICY_ISSUED','FIRST_PREMIUM','POLICY_ACTIVE'] as string[]).includes(c.current_stage));
-
   return (
-    <div className="px-4 pt-6 pb-12 max-w-lg mx-auto space-y-5">
+    <div className="px-4 pt-5 pb-12 max-w-lg mx-auto space-y-4">
 
       {/* ── Greeting ──────────────────────────────────────────────────── */}
       <div className="pt-1">
-        <p className="text-[11px] font-medium mb-1" style={{color:'#4A6B5E'}}>{dateStr}</p>
-        <h1 className="text-2xl font-black tracking-tight text-white leading-tight">
-          {greeting},<br/>{name.split(' ')[0]}.
-        </h1>
-        <p className="text-[12px] mt-1.5" style={{color:'rgba(255,255,255,0.3)'}}>
-          {leads.length} lead{leads.length !== 1 ? 's' : ''} · {cases.filter(c => ALL_FUNNEL_STAGES.includes(c.current_stage)).length} in pipeline
+        <p className="text-[11px] font-medium mb-1" style={{ color: '#4A6B5E' }}>{dateStr}</p>
+        <div className="flex items-end justify-between gap-2">
+          <div>
+            <h1 className="text-[26px] font-black tracking-tight leading-tight text-white">
+              {greeting},
+            </h1>
+            <h1 className="text-[26px] font-black tracking-tight leading-tight" style={{ color: '#C9A96E' }}>
+              {firstName}.
+            </h1>
+          </div>
+          <button
+            onClick={() => navigate('/clients/new')}
+            className="flex-shrink-0 mb-1 text-xs font-bold px-4 py-2.5 rounded-xl transition-all active:scale-95"
+            style={{ background: 'linear-gradient(135deg,#059669,#047857)', color: 'white', boxShadow: '0 2px 12px rgba(5,150,105,0.3)' }}
+          >
+            + New Client
+          </button>
+        </div>
+      </div>
+
+      {/* ── KPI stat row ──────────────────────────────────────────────── */}
+      <div className="grid grid-cols-2 gap-3">
+        <StatTile
+          value={activePipeline}
+          label="Active pipeline"
+          sub="prospects in stages"
+          color="#C9A96E"
+          onClick={() => navigate('/pipeline')}
+        />
+        <StatTile
+          value={overdueCount}
+          label="Overdue items"
+          sub="need action now"
+          color={overdueCount > 0 ? '#EF4444' : '#34D399'}
+          onClick={() => {}}
+        />
+        <StatTile
+          value={issuedClients.length}
+          label="Clients protected"
+          sub="policies in force"
+          color="#34D399"
+          onClick={() => navigate('/clients')}
+        />
+        <StatTile
+          value={leads.length}
+          label="Leads in pipeline"
+          sub="not yet seen"
+          color="#60A5FA"
+          onClick={() => navigate('/clients')}
+        />
+      </div>
+
+      {/* ── Funnel strip ──────────────────────────────────────────────── */}
+      <FunnelStrip data={funnelData} />
+
+      {/* ── Priority action cards ─────────────────────────────────────── */}
+      {priorityItems.length > 0 && (
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <div className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+            <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: '#4A6B5E' }}>
+              Needs Action · {priorityItems.length} urgent
+            </p>
+          </div>
+          {priorityItems.map(item => (
+            <PriorityCard
+              key={item.id}
+              item={item}
+              onClick={() => navigate(item.href)}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* ── Activity goal ─────────────────────────────────────────────── */}
+      <div className="card p-4">
+        <div className="flex items-center justify-between mb-3">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-wider mb-0.5" style={{ color: '#4A6B5E' }}>Monthly Activity Goal</p>
+            <p className="text-white font-black text-xl tabular-nums leading-none">
+              {activePipeline}
+              <span className="text-sm font-normal ml-1" style={{ color: 'rgba(255,255,255,0.3)' }}>/ {MONTHLY_SEEN_GOAL}</span>
+            </p>
+          </div>
+          <div className="text-right">
+            <div className="text-[10px] font-semibold" style={{ color: 'rgba(255,255,255,0.3)' }}>
+              {Math.max(MONTHLY_SEEN_GOAL - activePipeline, 0)} remaining
+            </div>
+            <div className="text-[10px] mt-0.5" style={{ color: 'rgba(255,255,255,0.2)' }}>to hit goal</div>
+          </div>
+        </div>
+        <div className="relative h-2 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.06)' }}>
+          <div
+            className="h-full rounded-full transition-all duration-700"
+            style={{
+              width: `${Math.min((activePipeline / MONTHLY_SEEN_GOAL) * 100, 100)}%`,
+              background: activePipeline >= MONTHLY_SEEN_GOAL ? '#059669'
+                : activePipeline >= MONTHLY_SEEN_GOAL * 0.5 ? '#D97706' : '#C9A96E',
+            }}
+          />
+        </div>
+        <p className="text-[9px] mt-2 font-medium" style={{ color: 'rgba(255,255,255,0.2)' }}>
+          {cases.length} clients allocated · Goal: {MONTHLY_SEEN_GOAL} seen per month
         </p>
       </div>
 
-      {/* ── Pipeline bar ──────────────────────────────────────────────── */}
-      <PipelineBar
-        groups={pipelineGroups}
-        total={cases.filter(c => ALL_FUNNEL_STAGES.includes(c.current_stage)).length}
-        onClient={saId => navigate(`/clients/${saId}`)}
+      {/* ── All attention items ───────────────────────────────────────── */}
+      <FullAttentionList
+        items={attentionItems}
+        onNavigate={navigate}
+        expanded={attExpanded}
+        setExpanded={setAttExpanded}
       />
 
-      {/* ── Activity ──────────────────────────────────────────────────── */}
-      <div className="card p-4 flex items-center gap-4">
-        <ActivityRing seen={seenThisMonth} goal={MONTHLY_SEEN_GOAL} />
-        <div className="flex-1 min-w-0">
-          <p className="text-[10px] font-bold uppercase tracking-wider mb-1" style={{color:'#4A6B5E'}}>Activity</p>
-          <p className="text-white font-bold text-sm leading-snug mb-2">
-            {seenThisMonth === 0
-              ? 'No clients seen yet this month'
-              : `${seenThisMonth} of ${MONTHLY_SEEN_GOAL} clients seen`}
-          </p>
-          <div className="h-1.5 rounded-full overflow-hidden" style={{background:'rgba(255,255,255,0.06)'}}>
-            <div className="h-full rounded-full transition-all"
-              style={{
-                width: `${Math.min((seenThisMonth / MONTHLY_SEEN_GOAL) * 100, 100)}%`,
-                background: seenThisMonth >= MONTHLY_SEEN_GOAL ? '#059669'
-                  : seenThisMonth >= MONTHLY_SEEN_GOAL * 0.33 ? '#D97706' : '#C9A96E',
-              }}/>
-          </div>
-          <p className="text-[10px] mt-1.5" style={{color:'rgba(255,255,255,0.3)'}}>
-            {cases.length} allocated · {Math.max(MONTHLY_SEEN_GOAL - seenThisMonth, 0)} remaining to see this month
-          </p>
-        </div>
-      </div>
-
-      {/* ── LEADS ─────────────────────────────────────────────────────── */}
+      {/* ── Recent leads ──────────────────────────────────────────────── */}
       <div className="card overflow-hidden">
-        <div className="px-4 pt-4 pb-3.5 flex items-center justify-between">
+        <div className="px-4 pt-4 pb-3 flex items-center justify-between"
+          style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-wider mb-1" style={{color:'#4A6B5E'}}>Leads</p>
-            <p className="text-white text-xl font-black leading-none">
+            <p className="text-[10px] font-bold uppercase tracking-wider mb-1" style={{ color: '#4A6B5E' }}>Leads</p>
+            <p className="text-white font-black text-lg leading-none">
               {leads.length}
-              <span className="text-sm font-normal ml-1.5" style={{color:'rgba(255,255,255,0.35)'}}>in pipeline</span>
+              <span className="text-sm font-normal ml-1.5" style={{ color: 'rgba(255,255,255,0.35)' }}>uncontacted</span>
             </p>
           </div>
-          <button onClick={() => navigate('/clients/new')}
+          <button
+            onClick={() => navigate('/clients/new')}
             className="text-xs font-bold px-3.5 py-2 rounded-xl"
-            style={{background:'rgba(5,150,105,0.12)', color:'#34D399', border:'1px solid rgba(52,211,153,0.18)'}}>
-            + New
+            style={{ background: 'rgba(5,150,105,0.12)', color: '#34D399', border: '1px solid rgba(52,211,153,0.18)' }}
+          >
+            + Add
           </button>
         </div>
-
         {leads.length === 0 ? (
-          <div className="px-4 pb-5 border-t text-center pt-4" style={{borderColor:'rgba(255,255,255,0.05)'}}>
-            <p className="text-sm" style={{color:'rgba(255,255,255,0.25)'}}>No leads yet — add your first prospect</p>
+          <div className="px-4 py-6 text-center">
+            <p className="text-sm" style={{ color: 'rgba(255,255,255,0.2)' }}>No leads yet — add your first prospect</p>
           </div>
         ) : (
-          <div className="max-h-64 overflow-y-auto border-t" style={{borderColor:'rgba(255,255,255,0.05)'}}>
-            {leads.map(l => (
+          <div className="max-h-64 overflow-y-auto">
+            {leads.map((l, idx) => (
               <button key={l.sa_id_number} onClick={() => navigate(`/clients/${l.sa_id_number}`)}
-                className="w-full flex items-center justify-between px-4 py-3.5 text-left border-b transition-colors active:bg-white/5"
-                style={{borderColor:'rgba(255,255,255,0.04)'}}>
+                className="w-full flex items-center justify-between px-4 py-3.5 text-left transition-colors active:bg-white/5"
+                style={{ borderBottom: idx < leads.length - 1 ? '1px solid rgba(255,255,255,0.04)' : 'none' }}>
                 <div className="min-w-0 flex-1">
                   <p className="text-[13px] font-semibold text-white truncate">{l.full_name || '—'}</p>
-                  <p className="text-[11px] mt-0.5" style={{color:'rgba(255,255,255,0.35)'}}>
+                  <p className="text-[11px] mt-0.5" style={{ color: 'rgba(255,255,255,0.3)' }}>
                     {l.phone_number || '—'}
-                    {l.created_at ? ` · ${new Date(l.created_at).toLocaleDateString('en-ZA', {day:'numeric', month:'short'})}` : ''}
+                    {l.created_at ? ` · ${new Date(l.created_at).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' })}` : ''}
                   </p>
                 </div>
                 {l.lead_source && (
                   <span className="text-[10px] font-semibold px-2.5 py-1 rounded-lg ml-3 flex-shrink-0"
-                    style={{background:'rgba(201,169,110,0.12)', color:'#C9A96E'}}>
+                    style={{ background: 'rgba(201,169,110,0.12)', color: '#C9A96E' }}>
                     {l.lead_source}
                   </span>
                 )}
@@ -710,94 +793,37 @@ export default function Dashboard() {
         )}
       </div>
 
-
-      {/* ── NEEDS ATTENTION ──────────────────────────────────────────── */}
+      {/* ── Clients with solutions ────────────────────────────────────── */}
       <div className="card overflow-hidden">
-        <div className="px-4 pt-4 pb-3.5 flex items-center justify-between">
+        <div className="px-4 pt-4 pb-3 flex items-center justify-between"
+          style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-wider mb-1" style={{color:'#4A6B5E'}}>Needs Attention</p>
-            <p className="text-white text-xl font-black leading-none">
-              {attentionItems.length}
-              <span className="text-sm font-normal ml-1.5" style={{color:'rgba(255,255,255,0.35)'}}>
-                {attentionItems.length === 1 ? 'client matter' : 'client matters'}
-              </span>
-            </p>
-          </div>
-        </div>
-
-        {attentionItems.length === 0 ? (
-          <div className="px-4 pb-5 text-center border-t pt-4" style={{borderColor:'rgba(255,255,255,0.05)'}}>
-            <p className="text-sm" style={{color:'rgba(255,255,255,0.25)'}}>Nothing needs follow-up right now</p>
-          </div>
-        ) : (
-          <div className="max-h-80 overflow-y-auto border-t" style={{borderColor:'rgba(255,255,255,0.05)'}}>
-            {attentionItems.map(item => {
-              const meta = ATTENTION_META[item.category];
-              return (
-                <button key={item.id} onClick={() => navigate(item.href)}
-                  className="w-full flex items-start gap-3 px-4 py-3.5 text-left border-b transition-colors active:bg-white/5"
-                  style={{borderColor:'rgba(255,255,255,0.04)'}}>
-                  <span className="flex-shrink-0 w-7 h-7 rounded-lg flex items-center justify-center text-sm mt-0.5"
-                    style={{background:`${meta.color}18`}}>
-                    {meta.icon}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 mb-0.5 flex-wrap">
-                      {item.urgency !== 'normal' && (
-                        <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{background: URGENCY_STYLE[item.urgency].dot}} />
-                      )}
-                      <p className="text-[13px] font-semibold text-white truncate">{item.clientName}</p>
-                      <span className="text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded flex-shrink-0"
-                        style={{background:`${meta.color}18`, color:meta.color}}>
-                        {meta.label}
-                      </span>
-                      {item.urgency !== 'normal' && (
-                        <span className="text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded flex-shrink-0"
-                          style={{background:`${URGENCY_STYLE[item.urgency].dot}18`, color:URGENCY_STYLE[item.urgency].dot}}>
-                          {URGENCY_STYLE[item.urgency].label}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-[11.5px] leading-snug" style={{color:'rgba(255,255,255,0.40)'}}>{item.description}</p>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* ── CLIENTS ───────────────────────────────────────────────────── */}
-      <div className="card overflow-hidden">
-        <div className="px-4 pt-4 pb-3.5 flex items-center justify-between">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-wider mb-1" style={{color:'#4A6B5E'}}>Clients</p>
-            <p className="text-white text-xl font-black leading-none">
+            <p className="text-[10px] font-bold uppercase tracking-wider mb-1" style={{ color: '#4A6B5E' }}>Protected Clients</p>
+            <p className="text-white font-black text-lg leading-none">
               {issuedClients.length}
-              <span className="text-sm font-normal ml-1.5" style={{color:'rgba(255,255,255,0.35)'}}>with solutions in place</span>
+              <span className="text-sm font-normal ml-1.5" style={{ color: 'rgba(255,255,255,0.35)' }}>solutions in place</span>
             </p>
           </div>
           <button onClick={() => navigate('/clients')}
             className="text-xs font-bold px-3.5 py-2 rounded-xl"
-            style={{background:'rgba(5,150,105,0.12)', color:'#34D399', border:'1px solid rgba(52,211,153,0.18)'}}>
+            style={{ background: 'rgba(5,150,105,0.12)', color: '#34D399', border: '1px solid rgba(52,211,153,0.18)' }}>
             All →
           </button>
         </div>
-
         {issuedClients.length === 0 ? (
-          <div className="px-4 pb-5 border-t text-center pt-4" style={{borderColor:'rgba(255,255,255,0.05)'}}>
-            <p className="text-sm" style={{color:'rgba(255,255,255,0.25)'}}>No clients with solutions yet</p>
+          <div className="px-4 py-6 text-center">
+            <p className="text-sm" style={{ color: 'rgba(255,255,255,0.2)' }}>No clients with solutions yet</p>
           </div>
         ) : (
-          <div className="max-h-64 overflow-y-auto border-t" style={{borderColor:'rgba(255,255,255,0.05)'}}>
-            {issuedClients.map(c => (
+          <div className="max-h-64 overflow-y-auto">
+            {issuedClients.map((c, idx) => (
               <button key={c.sa_id_number} onClick={() => navigate(`/clients/${c.sa_id_number}`)}
-                className="w-full flex items-center justify-between px-4 py-3.5 text-left border-b active:bg-white/5 transition-colors"
-                style={{borderColor:'rgba(255,255,255,0.04)'}}>
+                className="w-full flex items-center justify-between px-4 py-3.5 text-left transition-colors active:bg-white/5"
+                style={{ borderBottom: idx < issuedClients.length - 1 ? '1px solid rgba(255,255,255,0.04)' : 'none' }}>
                 <span className="text-[13px] font-semibold text-white">{c.full_name}</span>
                 <span className="text-[10px] font-semibold px-2.5 py-1 rounded-lg"
-                  style={{background:'rgba(5,150,105,0.12)', color:'#34D399'}}>
-                  Client ✓
+                  style={{ background: 'rgba(5,150,105,0.12)', color: '#34D399' }}>
+                  Protected ✓
                 </span>
               </button>
             ))}
@@ -807,49 +833,49 @@ export default function Dashboard() {
 
       {/* ── FNA Follow-up List ────────────────────────────────────────── */}
       {followUps.length > 0 && (() => {
-        const quoting      = followUps.filter(f => f.response === 'QUOTING');
-        const noResponse   = followUps.filter(f => !f.response && new Date(f.scheduled_at) <= new Date());
-        const notReady     = followUps.filter(f => f.response === 'NOT_READY');
+        const quoting       = followUps.filter(f => f.response === 'QUOTING');
+        const noResponse    = followUps.filter(f => !f.response && new Date(f.scheduled_at) <= new Date());
+        const notReady      = followUps.filter(f => f.response === 'NOT_READY');
         const notInterested = followUps.filter(f => f.response === 'NOT_INTERESTED');
         const groups = [
-          { key: 'quoting',       label: 'Requested Quoting',         items: quoting,       color: '#34D399', bg: 'rgba(52,211,153,0.07)', icon: '✓' },
-          { key: 'noResponse',    label: 'No Response',               items: noResponse,    color: '#FBBF24', bg: 'rgba(251,191,36,0.07)', icon: '⏳' },
-          { key: 'notReady',      label: 'Not Ready',                 items: notReady,      color: '#F97316', bg: 'rgba(249,115,22,0.07)', icon: '⏸' },
-          { key: 'notInterested', label: 'Not Interested',            items: notInterested, color: '#F87171', bg: 'rgba(248,113,113,0.07)', icon: '✗' },
+          { key: 'quoting',       label: 'Requested Quoting',  items: quoting,       color: '#34D399', bg: 'rgba(52,211,153,0.07)',  icon: '✓' },
+          { key: 'noResponse',    label: 'No Response',        items: noResponse,    color: '#FBBF24', bg: 'rgba(251,191,36,0.07)',  icon: '⏳' },
+          { key: 'notReady',      label: 'Not Ready',          items: notReady,      color: '#F97316', bg: 'rgba(249,115,22,0.07)',  icon: '⏸' },
+          { key: 'notInterested', label: 'Not Interested',     items: notInterested, color: '#F87171', bg: 'rgba(248,113,113,0.07)', icon: '✗' },
         ].filter(g => g.items.length > 0);
         return (
           <div className="card overflow-hidden">
-            <div className="px-4 pt-4 pb-3.5 flex items-center justify-between">
+            <div className="px-4 pt-4 pb-3 flex items-center justify-between"
+              style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-wider mb-1" style={{color:'#4A6B5E'}}>FNA Follow-ups</p>
-                <p className="text-white text-xl font-black leading-none">
+                <p className="text-[10px] font-bold uppercase tracking-wider mb-1" style={{ color: '#4A6B5E' }}>FNA Follow-ups</p>
+                <p className="text-white font-black text-lg leading-none">
                   {noResponse.length}
-                  <span className="text-sm font-normal ml-1.5" style={{color:'rgba(255,255,255,0.35)'}}>awaiting response</span>
+                  <span className="text-sm font-normal ml-1.5" style={{ color: 'rgba(255,255,255,0.35)' }}>awaiting response</span>
                 </p>
               </div>
-              <div className="text-3xl">📋</div>
             </div>
             {groups.map(g => (
               <div key={g.key}>
                 <div className="px-4 py-1.5 flex items-center gap-2"
-                  style={{borderTop:'1px solid rgba(255,255,255,0.05)', background: g.bg}}>
-                  <span className="text-[9px] font-bold uppercase tracking-widest" style={{color: g.color}}>
+                  style={{ borderTop: '1px solid rgba(255,255,255,0.05)', background: g.bg }}>
+                  <span className="text-[9px] font-bold uppercase tracking-widest" style={{ color: g.color }}>
                     {g.icon} {g.label} · {g.items.length}
                   </span>
                 </div>
-                {g.items.map(f => (
+                {g.items.map((f, idx) => (
                   <button key={f.id}
                     onClick={() => navigate(`/clients/${f.client_sa_id}`)}
-                    className="w-full flex items-center justify-between px-4 py-3 text-left border-b active:bg-white/5 transition-colors"
-                    style={{borderColor:'rgba(255,255,255,0.04)'}}>
+                    className="w-full flex items-center justify-between px-4 py-3 text-left transition-colors active:bg-white/5"
+                    style={{ borderBottom: idx < g.items.length - 1 ? '1px solid rgba(255,255,255,0.04)' : 'none' }}>
                     <div>
                       <p className="text-[13px] font-semibold text-white">{f.client_name}</p>
-                      <p className="text-[10px] mt-0.5" style={{color:'rgba(255,255,255,0.25)'}}>
-                        {new Date(f.scheduled_at).toLocaleDateString('en-ZA', {dateStyle:'medium'})}
+                      <p className="text-[10px] mt-0.5" style={{ color: 'rgba(255,255,255,0.25)' }}>
+                        {new Date(f.scheduled_at).toLocaleDateString('en-ZA', { dateStyle: 'medium' })}
                       </p>
                     </div>
                     <span className="text-xs font-semibold px-2.5 py-1 rounded-lg flex-shrink-0"
-                      style={{background: g.bg, color: g.color}}>
+                      style={{ background: g.bg, color: g.color }}>
                       {g.label}
                     </span>
                   </button>
