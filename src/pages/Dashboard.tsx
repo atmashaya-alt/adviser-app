@@ -143,169 +143,153 @@ const ATTENTION_META: Record<AttentionCategory, { label: string; icon: string; c
 
 // ── Sub-components ────────────────────────────────────────────────────────────
 
-function StatTile({
-  value, label, color = '#C9A96E', sub, onClick,
-}: {
-  value: number | string;
-  label: string;
-  color?: string;
-  sub?: string;
-  onClick?: () => void;
+function InitialBubble({ name, color }: { name: string; color: string }) {
+  return (
+    <div className="w-9 h-9 rounded-full flex items-center justify-center text-sm font-black flex-shrink-0"
+      style={{ background: `${color}22`, color, border: `1.5px solid ${color}40` }}>
+      {name?.charAt(0)?.toUpperCase() || '?'}
+    </div>
+  );
+}
+
+function PulseCard({ value, label, color, sub, onClick }: {
+  value: number | string; label: string; color: string; sub?: string; onClick?: () => void;
 }) {
   return (
-    <button
-      onClick={onClick}
-      className="flex flex-col justify-between p-4 rounded-2xl text-left w-full h-full"
-      style={{ background: '#0E1C16', border: '1px solid rgba(255,255,255,0.07)' }}
-    >
-      <div className="text-[28px] font-black leading-none tabular-nums" style={{ color }}>{value}</div>
-      <div className="mt-2">
-        <div className="text-[11px] font-semibold leading-snug" style={{ color: 'rgba(255,255,255,0.65)' }}>{label}</div>
-        {sub && <div className="text-[9px] mt-0.5 font-medium" style={{ color: 'rgba(255,255,255,0.25)' }}>{sub}</div>}
+    <button onClick={onClick}
+      className="flex-shrink-0 flex flex-col justify-between p-4 rounded-2xl text-left active:scale-[0.97] transition-transform"
+      style={{ background: '#0C1912', border: `1px solid ${color}22`, width: 140, minHeight: 90 }}>
+      <div className="text-[32px] font-black leading-none tabular-nums" style={{ color }}>{value}</div>
+      <div className="mt-auto pt-2">
+        <div className="text-[11px] font-semibold" style={{ color: 'rgba(255,255,255,0.6)' }}>{label}</div>
+        {sub && <div className="text-[9px] mt-0.5" style={{ color: 'rgba(255,255,255,0.22)' }}>{sub}</div>}
       </div>
     </button>
   );
 }
 
-function FunnelStrip({ data }: { data: { key: string; label: string; sublabel: string; color: string; count: number }[] }) {
-  const [active, setActive] = useState<string | null>(null);
-  const total = data.reduce((s, d) => s + d.count, 0);
+function PipelineBars({ data }: { data: { key: string; label: string; color: string; count: number }[] }) {
+  const active = data.filter(d => d.count > 0);
+  const max = Math.max(...active.map(d => d.count), 1);
+  const total = active.reduce((s, d) => s + d.count, 0);
   if (total === 0) return null;
-
   return (
-    <div className="card p-4 space-y-3">
-      <div className="flex items-baseline justify-between">
-        <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: '#4A6B5E' }}>Funnel</span>
-        <span className="text-white font-black text-sm">{total} <span className="font-normal text-xs" style={{ color: 'rgba(255,255,255,0.3)' }}>active</span></span>
+    <div className="card p-4">
+      <div className="flex items-baseline justify-between mb-4">
+        <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: '#4A6B5E' }}>Pipeline Funnel</span>
+        <span className="font-black text-white text-sm tabular-nums">{total}<span className="font-normal text-xs ml-1" style={{ color: 'rgba(255,255,255,0.3)' }}>active</span></span>
       </div>
-
-      {/* Segmented bar */}
-      <div className="flex gap-0.5 rounded-full overflow-hidden h-2.5">
-        {data.filter(d => d.count > 0).map(d => (
-          <button
-            key={d.key}
-            onClick={() => setActive(active === d.key ? null : d.key)}
-            className="transition-opacity"
-            style={{
-              background: d.color,
-              width: `${(d.count / total) * 100}%`,
-              opacity: active && active !== d.key ? 0.35 : 1,
-              minWidth: d.count > 0 ? '4px' : '0',
-            }}
-          />
+      <div className="flex items-end gap-2" style={{ height: 72 }}>
+        {active.map(d => (
+          <div key={d.key} className="flex-1 flex flex-col items-center gap-1">
+            <span className="text-[11px] font-black tabular-nums" style={{ color: d.color }}>{d.count}</span>
+            <div className="w-full rounded-t-lg transition-all duration-500" style={{
+              background: `${d.color}`, height: `${Math.round((d.count / max) * 48) + 4}px`, opacity: 0.85,
+            }} />
+          </div>
         ))}
       </div>
-
-      {/* Stage labels */}
-      <div className="grid gap-y-1.5" style={{ gridTemplateColumns: `repeat(${Math.min(data.filter(d=>d.count>0).length, 4)}, 1fr)` }}>
-        {data.filter(d => d.count > 0).map(d => (
-          <button
-            key={d.key}
-            onClick={() => setActive(active === d.key ? null : d.key)}
-            className="flex flex-col items-start gap-0.5 py-1 px-1 rounded-lg transition-all"
-            style={{ background: active === d.key ? `${d.color}15` : 'transparent' }}
-          >
-            <div className="flex items-center gap-1.5">
-              <div className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: d.color }} />
-              <span className="text-[9px] font-bold uppercase tracking-wide" style={{ color: active === d.key ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.4)' }}>{d.label}</span>
-            </div>
-            <span className="text-[16px] font-black tabular-nums leading-none pl-3" style={{ color: d.color }}>{d.count}</span>
-          </button>
+      <div className="flex items-start gap-2 mt-2">
+        {active.map(d => (
+          <div key={d.key} className="flex-1 text-center">
+            <span className="text-[8px] font-bold uppercase tracking-wide block" style={{ color: 'rgba(255,255,255,0.3)' }}>{d.label}</span>
+          </div>
         ))}
       </div>
     </div>
   );
 }
 
+function ActionPill({ icon, label, onClick }: { icon: string; label: string; onClick: () => void }) {
+  return (
+    <button onClick={onClick}
+      className="flex flex-col items-center gap-1.5 active:scale-95 transition-transform"
+      style={{ minWidth: 64 }}>
+      <div className="w-12 h-12 rounded-2xl flex items-center justify-center text-xl"
+        style={{ background: '#0C1912', border: '1px solid rgba(255,255,255,0.08)' }}>
+        {icon}
+      </div>
+      <span className="text-[9px] font-semibold uppercase tracking-wide" style={{ color: 'rgba(255,255,255,0.4)' }}>{label}</span>
+    </button>
+  );
+}
+
 function PriorityCard({ item, onClick }: { item: AttentionItem; onClick: () => void }) {
   const meta = ATTENTION_META[item.category];
   const isOverdue = item.urgency === 'overdue';
-  const borderCol = isOverdue ? '#EF4444' : '#F59E0B';
+  const accentCol = isOverdue ? '#EF4444' : '#F59E0B';
+  const elapsed = fmtElapsed(item.since);
   return (
-    <button
-      onClick={onClick}
-      className="w-full flex items-start gap-3 p-3.5 rounded-2xl text-left transition-all active:scale-[0.98]"
-      style={{
-        background: `${borderCol}08`,
-        border: `1px solid ${borderCol}30`,
-      }}
-    >
-      <span className="flex-shrink-0 w-9 h-9 rounded-xl flex items-center justify-center text-base"
-        style={{ background: `${meta.color}18` }}>
-        {meta.icon}
-      </span>
+    <button onClick={onClick}
+      className="w-full flex items-start gap-3 p-3.5 rounded-2xl text-left active:scale-[0.98] transition-transform"
+      style={{ background: '#0C1912', border: `1px solid ${accentCol}25`, borderLeft: `3px solid ${accentCol}` }}>
+      <InitialBubble name={item.clientName} color={meta.color} />
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2 mb-0.5">
-          <span className="text-[12px] font-bold text-white truncate">{item.clientName}</span>
+        <div className="flex items-center gap-2 mb-1 flex-wrap">
+          <span className="text-[13px] font-bold text-white truncate">{item.clientName}</span>
           <span className="text-[8px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded flex-shrink-0"
-            style={{ background: `${borderCol}20`, color: borderCol }}>
-            {isOverdue ? 'Overdue' : 'Due soon'}
-          </span>
+            style={{ background: `${meta.color}18`, color: meta.color }}>{meta.label}</span>
         </div>
-        <p className="text-[11px] leading-snug" style={{ color: 'rgba(255,255,255,0.45)' }}>{item.description}</p>
+        <p className="text-[11px] leading-snug mb-1.5" style={{ color: 'rgba(255,255,255,0.45)' }}>{item.description}</p>
+        <span className="text-[9px] font-bold px-1.5 py-0.5 rounded"
+          style={{ background: `${accentCol}18`, color: accentCol }}>{isOverdue ? `${elapsed} overdue` : 'Due soon'}</span>
       </div>
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" className="flex-shrink-0 mt-1">
-        <path d="M9 18l6-6-6-6" stroke="rgba(255,255,255,0.2)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+        <path d="M9 18l6-6-6-6" stroke="rgba(255,255,255,0.18)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
       </svg>
     </button>
   );
 }
 
-function FullAttentionList({ items, onNavigate, expanded, setExpanded }: {
+function AttentionFeed({ items, onNavigate, expanded, setExpanded }: {
   items: AttentionItem[];
   onNavigate: (href: string) => void;
   expanded: boolean;
   setExpanded: (v: boolean) => void;
 }) {
-  const visible = expanded ? items : items.slice(0, 5);
+  const visible = expanded ? items : items.slice(0, 6);
   if (items.length === 0) return null;
   return (
     <div className="card overflow-hidden">
-      <div className="px-4 pt-4 pb-3.5 flex items-center justify-between"
-        style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-wider mb-1" style={{ color: '#4A6B5E' }}>All Attention Items</p>
-          <p className="text-white font-bold text-sm">
-            {items.length} <span className="font-normal text-xs" style={{ color: 'rgba(255,255,255,0.35)' }}>matters</span>
-          </p>
+      <div className="px-4 pt-4 pb-3 flex items-center justify-between"
+        style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+        <div className="flex items-center gap-2">
+          <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: '#4A6B5E' }}>Work Queue</span>
+          <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full text-white" style={{ background: '#1A3028' }}>{items.length}</span>
         </div>
-        {items.length > 5 && (
+        {items.length > 6 && (
           <button onClick={() => setExpanded(!expanded)}
-            className="text-xs font-semibold px-3 py-1.5 rounded-xl"
-            style={{ background: 'rgba(255,255,255,0.05)', color: 'rgba(255,255,255,0.5)', border: '1px solid rgba(255,255,255,0.08)' }}>
-            {expanded ? 'Less' : `+${items.length - 5} more`}
+            className="text-[11px] font-semibold"
+            style={{ color: '#C9A96E' }}>
+            {expanded ? 'Show less' : `+${items.length - 6} more`}
           </button>
         )}
       </div>
       <div>
         {visible.map((item, idx) => {
           const meta = ATTENTION_META[item.category];
+          const dot = item.urgency !== 'normal' ? URGENCY_STYLE[item.urgency].dot : meta.color;
           return (
             <button key={item.id} onClick={() => onNavigate(item.href)}
-              className="w-full flex items-start gap-3 px-4 py-3.5 text-left transition-colors active:bg-white/5"
+              className="w-full flex items-center gap-3 px-4 py-3.5 text-left active:bg-white/[0.03]"
               style={{ borderBottom: idx < visible.length - 1 ? '1px solid rgba(255,255,255,0.04)' : 'none' }}>
-              <span className="flex-shrink-0 w-7 h-7 rounded-lg flex items-center justify-center text-sm mt-0.5"
-                style={{ background: `${meta.color}18` }}>
-                {meta.icon}
-              </span>
+              <InitialBubble name={item.clientName} color={dot} />
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 mb-0.5 flex-wrap">
-                  {item.urgency !== 'normal' && (
-                    <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: URGENCY_STYLE[item.urgency].dot }} />
-                  )}
-                  <p className="text-[13px] font-semibold text-white truncate">{item.clientName}</p>
-                  <span className="text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded flex-shrink-0"
-                    style={{ background: `${meta.color}18`, color: meta.color }}>
-                    {meta.label}
-                  </span>
-                  {item.urgency !== 'normal' && (
-                    <span className="text-[9px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded flex-shrink-0"
-                      style={{ background: `${URGENCY_STYLE[item.urgency].dot}18`, color: URGENCY_STYLE[item.urgency].dot }}>
-                      {URGENCY_STYLE[item.urgency].label}
-                    </span>
-                  )}
+                <div className="flex items-center gap-2 mb-0.5">
+                  <p className="text-[13px] font-semibold text-white truncate leading-tight">{item.clientName}</p>
+                  <span className="text-[8px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded flex-shrink-0"
+                    style={{ background: `${meta.color}18`, color: meta.color }}>{meta.label}</span>
                 </div>
-                <p className="text-[11.5px] leading-snug" style={{ color: 'rgba(255,255,255,0.40)' }}>{item.description}</p>
+                <p className="text-[11px] leading-snug truncate" style={{ color: 'rgba(255,255,255,0.38)' }}>{item.description}</p>
+              </div>
+              <div className="flex flex-col items-end flex-shrink-0 gap-1">
+                {item.urgency !== 'normal' && (
+                  <span className="text-[8px] font-bold px-1.5 py-0.5 rounded-full"
+                    style={{ background: `${dot}18`, color: dot }}>
+                    {item.urgency === 'overdue' ? `${fmtElapsed(item.since)} late` : 'Soon'}
+                  </span>
+                )}
+                <span className="text-[10px]" style={{ color: 'rgba(255,255,255,0.18)' }}>{fmtElapsed(item.since)}</span>
               </div>
             </button>
           );
@@ -616,220 +600,182 @@ export default function Dashboard() {
 
   // ── Loading ────────────────────────────────────────────────────────────────
 
+  const goalPct = Math.min((activePipeline / MONTHLY_SEEN_GOAL) * 100, 100);
+  const goalColor = activePipeline >= MONTHLY_SEEN_GOAL ? '#34D399' : activePipeline >= MONTHLY_SEEN_GOAL * 0.5 ? '#D97706' : '#C9A96E';
+
   if (loading) return (
     <div className="px-4 pt-6 max-w-lg mx-auto space-y-4">
-      <div className="h-7 rounded-xl animate-pulse w-44" style={{ background: '#0E1C16' }} />
-      <div className="grid grid-cols-2 gap-3">
-        {[1,2,3,4].map(i => <div key={i} className="h-24 rounded-2xl animate-pulse" style={{ background: '#0E1C16' }} />)}
+      <div className="h-20 rounded-2xl animate-pulse" style={{ background: '#0C1912' }} />
+      <div className="flex gap-3 overflow-hidden">
+        {[1,2,3,4].map(i => <div key={i} className="h-24 rounded-2xl animate-pulse flex-shrink-0" style={{ background: '#0C1912', width: 140 }} />)}
       </div>
-      {[1,2,3].map(i => <div key={i} className="h-28 rounded-2xl animate-pulse" style={{ background: '#0E1C16' }} />)}
+      {[1,2,3].map(i => <div key={i} className="h-20 rounded-2xl animate-pulse" style={{ background: '#0C1912' }} />)}
     </div>
   );
 
   return (
-    <div className="px-4 pt-5 pb-12 max-w-lg mx-auto space-y-4">
+    <div className="pt-5 pb-16 max-w-lg mx-auto space-y-4">
 
       {/* ── Greeting ──────────────────────────────────────────────────── */}
-      <div className="pt-1">
-        <p className="text-[11px] font-medium mb-1" style={{ color: '#4A6B5E' }}>{dateStr}</p>
-        <div className="flex items-end justify-between gap-2">
+      <div className="px-4">
+        <p className="text-[10px] font-semibold mb-1 uppercase tracking-widest" style={{ color: '#2D4A3E' }}>{dateStr}</p>
+        <div className="flex items-center justify-between gap-3">
           <div>
-            <h1 className="text-[26px] font-black tracking-tight leading-tight text-white">
-              {greeting},
-            </h1>
-            <h1 className="text-[26px] font-black tracking-tight leading-tight" style={{ color: '#C9A96E' }}>
-              {firstName}.
-            </h1>
+            <h1 className="text-[22px] font-black tracking-tight leading-snug" style={{ color: 'rgba(255,255,255,0.5)' }}>{greeting},</h1>
+            <h1 className="text-[28px] font-black tracking-tight leading-none" style={{ color: '#C9A96E' }}>{firstName}.</h1>
           </div>
-          <button
-            onClick={() => navigate('/clients/new')}
-            className="flex-shrink-0 mb-1 text-xs font-bold px-4 py-2.5 rounded-xl transition-all active:scale-95"
-            style={{ background: 'linear-gradient(135deg,#059669,#047857)', color: 'white', boxShadow: '0 2px 12px rgba(5,150,105,0.3)' }}
-          >
-            + New Client
+          <button onClick={() => navigate('/clients/new')}
+            className="flex-shrink-0 text-sm font-bold px-5 py-2.5 rounded-2xl active:scale-95 transition-transform"
+            style={{ background: 'linear-gradient(135deg,#059669,#047857)', color: 'white', boxShadow: '0 4px 16px rgba(5,150,105,0.3)' }}>
+            + New
           </button>
         </div>
       </div>
 
-      {/* ── KPI stat row ──────────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 gap-3">
-        <StatTile
-          value={activePipeline}
-          label="Active pipeline"
-          sub="prospects in stages"
-          color="#C9A96E"
-          onClick={() => navigate('/pipeline')}
-        />
-        <StatTile
-          value={overdueCount}
-          label="Overdue items"
-          sub="need action now"
-          color={overdueCount > 0 ? '#EF4444' : '#34D399'}
-          onClick={() => {}}
-        />
-        <StatTile
-          value={issuedClients.length}
-          label="Clients protected"
-          sub="policies in force"
-          color="#34D399"
-          onClick={() => navigate('/clients')}
-        />
-        <StatTile
-          value={leads.length}
-          label="Leads in pipeline"
-          sub="not yet seen"
-          color="#60A5FA"
-          onClick={() => navigate('/clients')}
-        />
+      {/* ── Quick actions ─────────────────────────────────────────────── */}
+      <div className="px-4 flex gap-5">
+        <ActionPill icon="👥" label="Clients"  onClick={() => navigate('/clients')} />
+        <ActionPill icon="📅" label="Calendar" onClick={() => navigate('/calendar')} />
+        <ActionPill icon="✅" label="Tasks"    onClick={() => navigate('/tasks')} />
+        <ActionPill icon="📊" label="Pipeline" onClick={() => navigate('/pipeline')} />
+        <ActionPill icon="🔔" label="Inbox"    onClick={() => navigate('/inbox')} />
       </div>
 
-      {/* ── Funnel strip ──────────────────────────────────────────────── */}
-      <FunnelStrip data={funnelData} />
+      {/* ── Pulse metrics (horizontal scroll) ────────────────────────── */}
+      <div className="flex gap-3 px-4 overflow-x-auto pb-1" style={{ scrollbarWidth: 'none' }}>
+        <PulseCard value={activePipeline} label="Active pipeline" sub="in stages" color="#C9A96E" onClick={() => navigate('/pipeline')} />
+        <PulseCard value={overdueCount}   label="Overdue items"   sub="need action" color={overdueCount > 0 ? '#EF4444' : '#34D399'} />
+        <PulseCard value={issuedClients.length} label="Protected" sub="policies in force" color="#34D399" onClick={() => navigate('/clients')} />
+        <PulseCard value={leads.length}   label="Leads"           sub="not yet seen" color="#60A5FA" onClick={() => navigate('/clients')} />
+      </div>
 
-      {/* ── Priority action cards ─────────────────────────────────────── */}
-      {priorityItems.length > 0 && (
-        <div className="space-y-2">
-          <div className="flex items-center gap-2">
-            <div className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
-            <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: '#4A6B5E' }}>
-              Needs Action · {priorityItems.length} urgent
+      {/* ── Monthly goal bar ──────────────────────────────────────────── */}
+      <div className="mx-4 card p-4">
+        <div className="flex items-center justify-between mb-2.5">
+          <div>
+            <p className="text-[9px] font-bold uppercase tracking-widest mb-0.5" style={{ color: '#4A6B5E' }}>Monthly Goal</p>
+            <p className="font-black text-white text-lg leading-none tabular-nums">
+              {activePipeline}
+              <span className="font-normal text-xs ml-1" style={{ color: 'rgba(255,255,255,0.25)' }}>/ {MONTHLY_SEEN_GOAL}</span>
             </p>
           </div>
+          <div className="text-right">
+            <div className="text-[11px] font-black tabular-nums" style={{ color: goalColor }}>
+              {Math.round(goalPct)}%
+            </div>
+            <div className="text-[9px]" style={{ color: 'rgba(255,255,255,0.2)' }}>{Math.max(MONTHLY_SEEN_GOAL - activePipeline, 0)} to go</div>
+          </div>
+        </div>
+        <div className="relative h-2.5 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.05)' }}>
+          <div className="h-full rounded-full transition-all duration-700" style={{ width: `${goalPct}%`, background: goalColor }} />
+        </div>
+      </div>
+
+      {/* ── Needs action ──────────────────────────────────────────────── */}
+      {priorityItems.length > 0 && (
+        <div className="px-4 space-y-2.5">
+          <div className="flex items-center gap-2">
+            <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+            <span className="text-[9px] font-bold uppercase tracking-widest" style={{ color: '#EF4444' }}>
+              Needs Action · {priorityItems.length} flagged
+            </span>
+          </div>
           {priorityItems.map(item => (
-            <PriorityCard
-              key={item.id}
-              item={item}
-              onClick={() => navigate(item.href)}
-            />
+            <PriorityCard key={item.id} item={item} onClick={() => navigate(item.href)} />
           ))}
         </div>
       )}
 
-      {/* ── Activity goal ─────────────────────────────────────────────── */}
-      <div className="card p-4">
-        <div className="flex items-center justify-between mb-3">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-wider mb-0.5" style={{ color: '#4A6B5E' }}>Monthly Activity Goal</p>
-            <p className="text-white font-black text-xl tabular-nums leading-none">
-              {activePipeline}
-              <span className="text-sm font-normal ml-1" style={{ color: 'rgba(255,255,255,0.3)' }}>/ {MONTHLY_SEEN_GOAL}</span>
-            </p>
-          </div>
-          <div className="text-right">
-            <div className="text-[10px] font-semibold" style={{ color: 'rgba(255,255,255,0.3)' }}>
-              {Math.max(MONTHLY_SEEN_GOAL - activePipeline, 0)} remaining
-            </div>
-            <div className="text-[10px] mt-0.5" style={{ color: 'rgba(255,255,255,0.2)' }}>to hit goal</div>
-          </div>
-        </div>
-        <div className="relative h-2 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.06)' }}>
-          <div
-            className="h-full rounded-full transition-all duration-700"
-            style={{
-              width: `${Math.min((activePipeline / MONTHLY_SEEN_GOAL) * 100, 100)}%`,
-              background: activePipeline >= MONTHLY_SEEN_GOAL ? '#059669'
-                : activePipeline >= MONTHLY_SEEN_GOAL * 0.5 ? '#D97706' : '#C9A96E',
-            }}
-          />
-        </div>
-        <p className="text-[9px] mt-2 font-medium" style={{ color: 'rgba(255,255,255,0.2)' }}>
-          {cases.length} clients allocated · Goal: {MONTHLY_SEEN_GOAL} seen per month
-        </p>
+      {/* ── Pipeline funnel bars ──────────────────────────────────────── */}
+      <div className="mx-4">
+        <PipelineBars data={funnelData} />
       </div>
 
-      {/* ── All attention items ───────────────────────────────────────── */}
-      <FullAttentionList
-        items={attentionItems}
-        onNavigate={navigate}
-        expanded={attExpanded}
-        setExpanded={setAttExpanded}
-      />
+      {/* ── Work queue / attention feed ───────────────────────────────── */}
+      <div className="mx-4">
+        <AttentionFeed
+          items={attentionItems}
+          onNavigate={navigate}
+          expanded={attExpanded}
+          setExpanded={setAttExpanded}
+        />
+      </div>
 
       {/* ── Recent leads ──────────────────────────────────────────────── */}
-      <div className="card overflow-hidden">
+      <div className="mx-4 card overflow-hidden">
         <div className="px-4 pt-4 pb-3 flex items-center justify-between"
-          style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-wider mb-1" style={{ color: '#4A6B5E' }}>Leads</p>
-            <p className="text-white font-black text-lg leading-none">
-              {leads.length}
-              <span className="text-sm font-normal ml-1.5" style={{ color: 'rgba(255,255,255,0.35)' }}>uncontacted</span>
-            </p>
+          style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+          <div className="flex items-center gap-2">
+            <span className="text-[9px] font-bold uppercase tracking-widest" style={{ color: '#4A6B5E' }}>Leads</span>
+            <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full text-white" style={{ background: '#1A3028' }}>{leads.length}</span>
           </div>
-          <button
-            onClick={() => navigate('/clients/new')}
-            className="text-xs font-bold px-3.5 py-2 rounded-xl"
-            style={{ background: 'rgba(5,150,105,0.12)', color: '#34D399', border: '1px solid rgba(52,211,153,0.18)' }}
-          >
-            + Add
-          </button>
+          <button onClick={() => navigate('/clients/new')}
+            className="text-[11px] font-bold" style={{ color: '#34D399' }}>+ Add</button>
         </div>
         {leads.length === 0 ? (
-          <div className="px-4 py-6 text-center">
-            <p className="text-sm" style={{ color: 'rgba(255,255,255,0.2)' }}>No leads yet — add your first prospect</p>
-          </div>
+          <div className="px-4 py-6 text-center text-sm" style={{ color: 'rgba(255,255,255,0.18)' }}>No leads yet</div>
         ) : (
-          <div className="max-h-64 overflow-y-auto">
-            {leads.map((l, idx) => (
+          <div>
+            {leads.slice(0, 5).map((l, idx) => (
               <button key={l.sa_id_number} onClick={() => navigate(`/clients/${l.sa_id_number}`)}
-                className="w-full flex items-center justify-between px-4 py-3.5 text-left transition-colors active:bg-white/5"
-                style={{ borderBottom: idx < leads.length - 1 ? '1px solid rgba(255,255,255,0.04)' : 'none' }}>
+                className="w-full flex items-center gap-3 px-4 py-3 text-left active:bg-white/[0.03]"
+                style={{ borderBottom: idx < Math.min(leads.length, 5) - 1 ? '1px solid rgba(255,255,255,0.04)' : 'none' }}>
+                <InitialBubble name={l.full_name || '?'} color="#60A5FA" />
                 <div className="min-w-0 flex-1">
-                  <p className="text-[13px] font-semibold text-white truncate">{l.full_name || '—'}</p>
-                  <p className="text-[11px] mt-0.5" style={{ color: 'rgba(255,255,255,0.3)' }}>
-                    {l.phone_number || '—'}
-                    {l.created_at ? ` · ${new Date(l.created_at).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' })}` : ''}
+                  <p className="text-[13px] font-semibold text-white truncate leading-tight">{l.full_name || '—'}</p>
+                  <p className="text-[10px] mt-0.5" style={{ color: 'rgba(255,255,255,0.28)' }}>
+                    {l.created_at ? new Date(l.created_at).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' }) : '—'}
+                    {l.phone_number ? ` · ${l.phone_number}` : ''}
                   </p>
                 </div>
                 {l.lead_source && (
-                  <span className="text-[10px] font-semibold px-2.5 py-1 rounded-lg ml-3 flex-shrink-0"
-                    style={{ background: 'rgba(201,169,110,0.12)', color: '#C9A96E' }}>
-                    {l.lead_source}
-                  </span>
+                  <span className="text-[9px] font-semibold px-2 py-0.5 rounded-lg flex-shrink-0"
+                    style={{ background: 'rgba(201,169,110,0.12)', color: '#C9A96E' }}>{l.lead_source}</span>
                 )}
               </button>
             ))}
+            {leads.length > 5 && (
+              <button onClick={() => navigate('/clients')}
+                className="w-full py-3 text-[11px] font-semibold"
+                style={{ color: '#4A6B5E', borderTop: '1px solid rgba(255,255,255,0.04)' }}>
+                +{leads.length - 5} more leads →
+              </button>
+            )}
           </div>
         )}
       </div>
 
-      {/* ── Clients with solutions ────────────────────────────────────── */}
-      <div className="card overflow-hidden">
+      {/* ── Protected clients ─────────────────────────────────────────── */}
+      {issuedClients.length > 0 && (
+      <div className="mx-4 card overflow-hidden">
         <div className="px-4 pt-4 pb-3 flex items-center justify-between"
-          style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-wider mb-1" style={{ color: '#4A6B5E' }}>Protected Clients</p>
-            <p className="text-white font-black text-lg leading-none">
-              {issuedClients.length}
-              <span className="text-sm font-normal ml-1.5" style={{ color: 'rgba(255,255,255,0.35)' }}>solutions in place</span>
-            </p>
+          style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+          <div className="flex items-center gap-2">
+            <span className="text-[9px] font-bold uppercase tracking-widest" style={{ color: '#4A6B5E' }}>Protected Clients</span>
+            <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full" style={{ background: 'rgba(52,211,153,0.15)', color: '#34D399' }}>{issuedClients.length}</span>
           </div>
-          <button onClick={() => navigate('/clients')}
-            className="text-xs font-bold px-3.5 py-2 rounded-xl"
-            style={{ background: 'rgba(5,150,105,0.12)', color: '#34D399', border: '1px solid rgba(52,211,153,0.18)' }}>
-            All →
-          </button>
+          <button onClick={() => navigate('/clients')} className="text-[11px] font-semibold" style={{ color: '#34D399' }}>All →</button>
         </div>
-        {issuedClients.length === 0 ? (
-          <div className="px-4 py-6 text-center">
-            <p className="text-sm" style={{ color: 'rgba(255,255,255,0.2)' }}>No clients with solutions yet</p>
-          </div>
-        ) : (
-          <div className="max-h-64 overflow-y-auto">
-            {issuedClients.map((c, idx) => (
-              <button key={c.sa_id_number} onClick={() => navigate(`/clients/${c.sa_id_number}`)}
-                className="w-full flex items-center justify-between px-4 py-3.5 text-left transition-colors active:bg-white/5"
-                style={{ borderBottom: idx < issuedClients.length - 1 ? '1px solid rgba(255,255,255,0.04)' : 'none' }}>
-                <span className="text-[13px] font-semibold text-white">{c.full_name}</span>
-                <span className="text-[10px] font-semibold px-2.5 py-1 rounded-lg"
-                  style={{ background: 'rgba(5,150,105,0.12)', color: '#34D399' }}>
-                  Protected ✓
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
+        <div>
+          {issuedClients.slice(0, 5).map((c, idx) => (
+            <button key={c.sa_id_number} onClick={() => navigate(`/clients/${c.sa_id_number}`)}
+              className="w-full flex items-center gap-3 px-4 py-3 text-left active:bg-white/[0.03]"
+              style={{ borderBottom: idx < Math.min(issuedClients.length, 5) - 1 ? '1px solid rgba(255,255,255,0.04)' : 'none' }}>
+              <InitialBubble name={c.full_name} color="#34D399" />
+              <span className="text-[13px] font-semibold text-white flex-1 text-left">{c.full_name}</span>
+              <span className="text-[9px] font-bold px-2 py-0.5 rounded-lg" style={{ background: 'rgba(52,211,153,0.1)', color: '#34D399' }}>✓ Protected</span>
+            </button>
+          ))}
+          {issuedClients.length > 5 && (
+            <button onClick={() => navigate('/clients')}
+              className="w-full py-3 text-[11px] font-semibold"
+              style={{ color: '#4A6B5E', borderTop: '1px solid rgba(255,255,255,0.04)' }}>
+              +{issuedClients.length - 5} more →
+            </button>
+          )}
+        </div>
       </div>
+      )}
 
       {/* ── FNA Follow-up List ────────────────────────────────────────── */}
       {followUps.length > 0 && (() => {
@@ -844,15 +790,12 @@ export default function Dashboard() {
           { key: 'notInterested', label: 'Not Interested',     items: notInterested, color: '#F87171', bg: 'rgba(248,113,113,0.07)', icon: '✗' },
         ].filter(g => g.items.length > 0);
         return (
-          <div className="card overflow-hidden">
+          <div className="mx-4 card overflow-hidden">
             <div className="px-4 pt-4 pb-3 flex items-center justify-between"
-              style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-wider mb-1" style={{ color: '#4A6B5E' }}>FNA Follow-ups</p>
-                <p className="text-white font-black text-lg leading-none">
-                  {noResponse.length}
-                  <span className="text-sm font-normal ml-1.5" style={{ color: 'rgba(255,255,255,0.35)' }}>awaiting response</span>
-                </p>
+              style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+              <div className="flex items-center gap-2">
+                <span className="text-[9px] font-bold uppercase tracking-widest" style={{ color: '#4A6B5E' }}>FNA Follow-ups</span>
+                {noResponse.length > 0 && <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full" style={{ background: 'rgba(251,191,36,0.15)', color: '#FBBF24' }}>{noResponse.length} no reply</span>}
               </div>
             </div>
             {groups.map(g => (
