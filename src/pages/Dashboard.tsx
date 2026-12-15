@@ -1054,16 +1054,6 @@ export default function Dashboard() {
         )}
       </div>
 
-      {/* ── Work queue / attention feed ───────────────────────────────── */}
-      <div className="mx-4">
-        <AttentionFeed
-          items={attentionItems}
-          onSelect={setSelectedItem}
-          expanded={attExpanded}
-          setExpanded={setAttExpanded}
-        />
-      </div>
-
       {/* ── Protected clients ─────────────────────────────────────────── */}
       {issuedClients.length > 0 && (
       <div className="mx-4 card overflow-hidden">
@@ -1095,6 +1085,16 @@ export default function Dashboard() {
         </div>
       </div>
       )}
+
+      {/* ── Work queue / attention feed ───────────────────────────────── */}
+      <div className="mx-4">
+        <AttentionFeed
+          items={attentionItems}
+          onSelect={setSelectedItem}
+          expanded={attExpanded}
+          setExpanded={setAttExpanded}
+        />
+      </div>
 
       {/* ── Workflow drawer overlay ──────────────────────────────────── */}
       <WorkflowDrawer
