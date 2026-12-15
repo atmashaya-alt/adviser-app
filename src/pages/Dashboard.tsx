@@ -1096,13 +1096,6 @@ export default function Dashboard() {
         />
       </div>
 
-      {/* ── Workflow drawer overlay ──────────────────────────────────── */}
-      <WorkflowDrawer
-        item={selectedItem}
-        onClose={() => setSelectedItem(null)}
-        navigate={navigate}
-      />
-
       {/* ── FNA Follow-up List ────────────────────────────────────────── */}
       {followUps.length > 0 && (() => {
         const quoting       = followUps.filter(f => f.response === 'QUOTING');
@@ -1154,6 +1147,13 @@ export default function Dashboard() {
           </div>
         );
       })()}
+
+      {/* ── Workflow drawer overlay ──────────────────────────────────── */}
+      <WorkflowDrawer
+        item={selectedItem}
+        onClose={() => setSelectedItem(null)}
+        navigate={navigate}
+      />
 
     </div>
   );
