@@ -203,13 +203,12 @@ function PipelineBars({ data }: { data: { key: string; label: string; color: str
 function ActionPill({ icon, label, onClick }: { icon: string; label: string; onClick: () => void }) {
   return (
     <button onClick={onClick}
-      className="flex flex-col items-center gap-1.5 active:scale-95 transition-transform"
-      style={{ minWidth: 64 }}>
-      <div className="w-12 h-12 rounded-2xl flex items-center justify-center text-xl"
+      className="flex flex-col items-center gap-1 active:scale-95 transition-transform flex-1">
+      <div className="w-11 h-11 rounded-xl flex items-center justify-center text-lg"
         style={{ background: '#0C1912', border: '1px solid rgba(255,255,255,0.08)' }}>
         {icon}
       </div>
-      <span className="text-[9px] font-semibold uppercase tracking-wide" style={{ color: 'rgba(255,255,255,0.4)' }}>{label}</span>
+      <span className="text-[8px] font-semibold uppercase tracking-wide text-center" style={{ color: 'rgba(255,255,255,0.38)' }}>{label}</span>
     </button>
   );
 }
@@ -633,12 +632,12 @@ export default function Dashboard() {
       </div>
 
       {/* ── Quick actions ─────────────────────────────────────────────── */}
-      <div className="px-4 flex gap-5">
+      <div className="px-4 flex gap-2">
         <ActionPill icon="👥" label="Clients"  onClick={() => navigate('/clients')} />
         <ActionPill icon="📅" label="Calendar" onClick={() => navigate('/calendar')} />
         <ActionPill icon="✅" label="Tasks"    onClick={() => navigate('/tasks')} />
         <ActionPill icon="📊" label="Pipeline" onClick={() => navigate('/pipeline')} />
-        <ActionPill icon="🔔" label="Inbox"    onClick={() => navigate('/inbox')} />
+        <ActionPill icon="📋" label="FNA"      onClick={() => navigate('/fna/new')} />
       </div>
 
       {/* ── Pulse metrics (4-column grid, all visible) ───────────────── */}

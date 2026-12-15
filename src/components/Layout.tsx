@@ -186,6 +186,22 @@ export default function Layout() {
           <button onClick={signOut} className="text-xs" style={{color:'rgba(255,255,255,0.35)'}}>Sign out</button>
         </div>
 
+        {/* Mobile bell */}
+        <button
+          onClick={() => navigate('/inbox')}
+          className="sm:hidden relative w-10 h-10 flex items-center justify-center rounded-xl"
+          style={{color:'rgba(255,255,255,0.5)'}}
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <path d="M6 10a6 6 0 0112 0v3l2 3H4l2-3v-3z" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round"/>
+            <path d="M10 20a2 2 0 004 0" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round"/>
+          </svg>
+          {totalBadge > 0 && (
+            <span className="absolute top-1.5 right-1.5 w-3.5 h-3.5 text-[#0F1E19] text-[7px] font-black rounded-full flex items-center justify-center"
+              style={{background:'#34D399'}}>{totalBadge > 9 ? '9+' : totalBadge}</span>
+          )}
+        </button>
+
         {/* Mobile burger */}
         <button
           onClick={() => setBurgerOpen(o => !o)}
@@ -204,10 +220,7 @@ export default function Layout() {
               <span className="block w-5 h-[1.75px] rounded-full" style={{background:'rgba(255,255,255,0.75)'}}/>
             </>
           )}
-          {totalBadge > 0 && !burgerOpen && (
-            <span className="absolute top-1.5 right-1.5 w-3.5 h-3.5 text-[#0F1E19] text-[7px] font-black rounded-full flex items-center justify-center"
-              style={{background:'#34D399'}}>{totalBadge > 9 ? '9+' : totalBadge}</span>
-          )}
+          {/* badge moved to bell button */}
         </button>
       </header>
 
