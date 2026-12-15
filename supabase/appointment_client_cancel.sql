@@ -2,11 +2,13 @@
 -- Run after appointment_confirmation_cancel.sql
 -- Adds: cancellation category, client_sa_id linkage, client RLS for cancel
 
--- ── 1. Cancellation category (mandatory for adviser-initiated cancels) ────────
+-- ── 1. New action columns ─────────────────────────────────────────────────────
 
 ALTER TABLE public.adviser_appointments
   ADD COLUMN IF NOT EXISTS cancellation_category TEXT,
-  ADD COLUMN IF NOT EXISTS client_sa_id          TEXT;
+  ADD COLUMN IF NOT EXISTS client_sa_id          TEXT,
+  ADD COLUMN IF NOT EXISTS postponed_at          TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS postpone_reason       TEXT;
 
 -- Valid categories: EMERGENCY | ADVISER_UNAVAILABLE | DOUBLE_BOOKING | OTHER
 -- Enforced at application layer (edge fn / UI).

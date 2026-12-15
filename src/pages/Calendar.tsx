@@ -92,10 +92,17 @@ export default function Calendar() {
   const [propStart, setPropStart]       = useState('');
   const [propEnd, setPropEnd]           = useState('');
   const [copiedToken, setCopiedToken]   = useState<string | null>(null);
-  const [cancelModal, setCancelModal]   = useState<Appointment | null>(null);
-  const [cancelCategory, setCancelCategory] = useState('');
-  const [cancelReason, setCancelReason] = useState('');
-  const [cancelError, setCancelError]   = useState('');
+  const [manageModal, setManageModal]   = useState<Appointment | null>(null);
+  const [manageTab, setManageTab]       = useState<'reschedule'|'postpone'|'cancel'>('reschedule');
+  // reschedule
+  const [rescheduleStart, setRescheduleStart] = useState('');
+  const [rescheduleNote, setRescheduleNote]   = useState('');
+  // postpone
+  const [postponeReason, setPostponeReason]   = useState('');
+  // cancel
+  const [cancelCategory, setCancelCategory]   = useState('');
+  const [cancelReason, setCancelReason]       = useState('');
+  const [manageError, setManageError]         = useState('');
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data: { user } }) => {
@@ -164,26 +171,61 @@ export default function Calendar() {
     setSaving(false);
   }
 
-  async function submitCancelModal() {
-    if (!cancelModal) return;
-    if (!cancelCategory) { setCancelError('Please select a reason category.'); return; }
-    if (cancelReason.trim().length < 20) { setCancelError('Please describe the reason (at least 20 characters).'); return; }
-    setCancelError('');
-    setSaving(true);
-    await supabase.from('adviser_appointments').update({
-      cancelled_at: new Date().toISOString(),
-      status: 'CANCELLED',
-      cancellation_category: cancelCategory,
-      cancellation_reason: cancelReason.trim(),
-    }).eq('id', cancelModal.id);
-    if (cancelModal.slot_id) {
-      await supabase.from('appointment_slots')
-        .update({ available: true, booked_for: null })
-        .eq('id', cancelModal.slot_id);
+  function openManage(appt: Appointment, tab: 'reschedule'|'postpone'|'cancel' = 'reschedule') {
+    setManageModal(appt);
+    setManageTab(tab);
+    setRescheduleStart(''); setRescheduleNote('');
+    setPostponeReason('');
+    setCancelCategory(''); setCancelReason('');
+    setManageError('');
+  }
+
+  async function submitManage() {
+    if (!manageModal) return;
+    setManageError('');
+
+    if (manageTab === 'reschedule') {
+      if (!rescheduleStart) { setManageError('Please choose a new date and time.'); return; }
+      const newStart = new Date(rescheduleStart);
+      if (newStart <= new Date()) { setManageError('New time must be in the future.'); return; }
+      setSaving(true);
+      const newEnd = new Date(newStart.getTime() + 60 * 60 * 1000);
+      await supabase.from('adviser_appointments').update({
+        start_at: newStart.toISOString(), end_at: newEnd.toISOString(),
+        status: 'RESCHEDULED', client_confirmed_at: null,
+      }).eq('id', manageModal.id);
+      if (manageModal.slot_id) {
+        await supabase.from('appointment_slots')
+          .update({ available: true, booked_for: null }).eq('id', manageModal.slot_id);
+      }
+
+    } else if (manageTab === 'postpone') {
+      setSaving(true);
+      await supabase.from('adviser_appointments').update({
+        postponed_at: new Date().toISOString(),
+        postpone_reason: postponeReason.trim() || null,
+        status: 'POSTPONED', client_confirmed_at: null,
+      }).eq('id', manageModal.id);
+      if (manageModal.slot_id) {
+        await supabase.from('appointment_slots')
+          .update({ available: true, booked_for: null }).eq('id', manageModal.slot_id);
+      }
+
+    } else {
+      if (!cancelCategory) { setManageError('Please select a reason category.'); return; }
+      if (cancelReason.trim().length < 20) { setManageError('Please describe the reason (at least 20 characters).'); return; }
+      setSaving(true);
+      await supabase.from('adviser_appointments').update({
+        cancelled_at: new Date().toISOString(), status: 'CANCELLED',
+        cancellation_category: cancelCategory, cancellation_reason: cancelReason.trim(),
+      }).eq('id', manageModal.id);
+      if (manageModal.slot_id) {
+        await supabase.from('appointment_slots')
+          .update({ available: true, booked_for: null }).eq('id', manageModal.slot_id);
+      }
     }
-    setCancelModal(null);
-    setCancelCategory('');
-    setCancelReason('');
+
+    setManageModal(null);
     await loadAppointments(adviserId);
     setSaving(false);
   }
@@ -345,21 +387,21 @@ export default function Calendar() {
                                     </div>
                                   </div>
                                 </div>
-                                {/* Action row: copy confirm link + cancel */}
+                                {/* Action row: copy confirm link + manage */}
                                 {!cancelled && (
                                   <div className="flex gap-1.5 mt-2">
                                     {a.confirm_token && !a.client_confirmed_at && (
                                       <button onClick={() => copyConfirmLink(a.confirm_token!)}
-                                        className="text-[9px] font-semibold px-2.5 py-1 rounded-lg flex-1"
+                                        className="text-[9px] font-semibold px-2.5 py-1 rounded-lg"
                                         style={{ background: 'rgba(251,191,36,0.08)', color: '#FBBF24', border: '1px solid rgba(251,191,36,0.15)' }}>
-                                        {copiedToken === a.confirm_token ? '✓ Link copied' : '📋 Copy confirm link'}
+                                        {copiedToken === a.confirm_token ? '✓ Copied' : '📋 Confirm link'}
                                       </button>
                                     )}
-                                    <button onClick={() => { setCancelModal(a); setCancelCategory(''); setCancelReason(''); setCancelError(''); }}
+                                    <button onClick={() => openManage(a, 'reschedule')}
                                       disabled={saving}
-                                      className="text-[9px] font-semibold px-2.5 py-1 rounded-lg disabled:opacity-30"
-                                      style={{ background: 'rgba(248,113,113,0.08)', color: '#F87171', border: '1px solid rgba(248,113,113,0.15)' }}>
-                                      Cancel appt
+                                      className="text-[9px] font-semibold px-2.5 py-1 rounded-lg disabled:opacity-30 ml-auto"
+                                      style={{ background: 'rgba(96,165,250,0.08)', color: '#60A5FA', border: '1px solid rgba(96,165,250,0.15)' }}>
+                                      Manage →
                                     </button>
                                   </div>
                                 )}
@@ -442,69 +484,126 @@ export default function Calendar() {
         </>
       )}
 
-      {/* ── Cancellation reason modal (adviser-initiated) ───────── */}
-      {cancelModal && (
+      {/* ── Manage appointment modal (Reschedule / Postpone / Cancel) ── */}
+      {manageModal && (
         <div className="fixed inset-0 z-50 flex items-end justify-center" style={{ background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(8px)' }}>
           <div className="w-full max-w-lg rounded-t-3xl pb-10"
             style={{ background: '#071510', border: '1px solid rgba(255,255,255,0.08)', borderBottom: 'none', padding: '24px 20px 40px' }}>
+
+            {/* Header */}
             <div className="flex items-start justify-between mb-4">
               <div>
-                <div className="font-bold text-white text-base">Cancel Appointment</div>
+                <div className="font-bold text-white text-base">Manage Appointment</div>
                 <div className="text-[11px] mt-0.5" style={{ color: 'rgba(255,255,255,0.3)' }}>
-                  {cancelModal.client_name} · {new Date(cancelModal.start_at).toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long' })}
+                  {manageModal.client_name} · {new Date(manageModal.start_at).toLocaleDateString('en-ZA', { weekday: 'long', day: 'numeric', month: 'long' })}
                 </div>
               </div>
-              <button onClick={() => setCancelModal(null)} className="w-8 h-8 flex items-center justify-center rounded-full text-lg"
+              <button onClick={() => setManageModal(null)} className="w-8 h-8 flex items-center justify-center rounded-full text-lg"
                 style={{ background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.4)' }}>×</button>
             </div>
 
-            <div className="rounded-2xl p-3 mb-4 text-xs" style={{ background: 'rgba(248,113,113,0.07)', border: '1px solid rgba(248,113,113,0.2)', color: '#FCA5A5' }}>
-              ⚠️ Cancellations should only occur in an emergency or for a valid operational reason. The client will be notified and the slot re-opened.
+            {/* Tab selector */}
+            <div className="grid grid-cols-3 gap-1.5 mb-4">
+              {([
+                ['reschedule', '📅 Reschedule', '#60A5FA', 'rgba(96,165,250,0.12)', 'rgba(96,165,250,0.3)'],
+                ['postpone',   '⏸ Postpone',   '#FBBF24', 'rgba(251,191,36,0.12)', 'rgba(251,191,36,0.3)'],
+                ['cancel',     '✕ Cancel',      '#F87171', 'rgba(248,113,113,0.12)','rgba(248,113,113,0.3)'],
+              ] as const).map(([tab, label, color, bg, border]) => (
+                <button key={tab} onClick={() => { setManageTab(tab); setManageError(''); }}
+                  className="py-2.5 rounded-2xl text-[11px] font-bold"
+                  style={manageTab === tab ? { background: bg, color, border: `1px solid ${border}` }
+                    : { background: 'rgba(255,255,255,0.03)', color: 'rgba(255,255,255,0.3)', border: '1px solid rgba(255,255,255,0.06)' }}>
+                  {label}
+                </button>
+              ))}
             </div>
 
-            {/* Category */}
-            <div className="mb-3">
-              <div className="text-[10px] font-bold uppercase tracking-widest mb-2" style={{ color: '#4A6B5E' }}>Reason category *</div>
-              <div className="grid grid-cols-2 gap-2">
-                {[
-                  { value: 'EMERGENCY',         label: '🚨 Emergency',           sub: 'Personal / family emergency' },
-                  { value: 'ADVISER_UNAVAILABLE',label: '🤒 Unavailable',         sub: 'Illness or travel' },
-                  { value: 'DOUBLE_BOOKING',     label: '📅 Scheduling conflict', sub: 'Double booking / overlap' },
-                  { value: 'OTHER',              label: '📝 Other',               sub: 'Describe below' },
-                ].map(opt => (
-                  <button key={opt.value} onClick={() => setCancelCategory(opt.value)}
-                    className="rounded-2xl px-3 py-2.5 text-left"
-                    style={{
-                      background: cancelCategory === opt.value ? 'rgba(248,113,113,0.12)' : 'rgba(255,255,255,0.03)',
-                      border: `1px solid ${cancelCategory === opt.value ? 'rgba(248,113,113,0.4)' : 'rgba(255,255,255,0.07)'}`,
-                    }}>
-                    <div className="text-[12px] font-semibold text-white">{opt.label}</div>
-                    <div className="text-[9px] mt-0.5" style={{ color: 'rgba(255,255,255,0.3)' }}>{opt.sub}</div>
-                  </button>
-                ))}
+            {/* ── Reschedule tab ── */}
+            {manageTab === 'reschedule' && (
+              <div className="space-y-3">
+                <div className="rounded-2xl p-3 text-xs" style={{ background: 'rgba(96,165,250,0.06)', border: '1px solid rgba(96,165,250,0.15)', color: '#93C5FD' }}>
+                  Pick a new date and time. The slot will re-open and the client's confirmation is reset — resend the confirmation link after saving.
+                </div>
+                <div>
+                  <div className="text-[10px] font-bold uppercase tracking-widest mb-1.5" style={{ color: '#4A6B5E' }}>New date &amp; time (SAST) *</div>
+                  <input type="datetime-local" value={rescheduleStart} onChange={e => { setRescheduleStart(e.target.value); setManageError(''); }} style={INPUT_S} />
+                </div>
+                <div>
+                  <div className="text-[10px] font-bold uppercase tracking-widest mb-1.5" style={{ color: '#4A6B5E' }}>Note to client (optional)</div>
+                  <input type="text" value={rescheduleNote} onChange={e => setRescheduleNote(e.target.value)}
+                    placeholder="e.g. Moving to a quieter slot" style={INPUT_S} />
+                </div>
               </div>
-            </div>
+            )}
 
-            {/* Reason text */}
-            <div className="mb-3">
-              <div className="text-[10px] font-bold uppercase tracking-widest mb-2" style={{ color: '#4A6B5E' }}>
-                Written reason * <span style={{ color: 'rgba(255,255,255,0.2)', fontWeight: 400 }}>(min 20 characters)</span>
+            {/* ── Postpone tab ── */}
+            {manageTab === 'postpone' && (
+              <div className="space-y-3">
+                <div className="rounded-2xl p-3 text-xs" style={{ background: 'rgba(251,191,36,0.06)', border: '1px solid rgba(251,191,36,0.15)', color: '#FDE68A' }}>
+                  The appointment is deferred — no new date is set now. The slot re-opens and you follow up with the client to rebook.
+                </div>
+                <div>
+                  <div className="text-[10px] font-bold uppercase tracking-widest mb-1.5" style={{ color: '#4A6B5E' }}>Reason (optional)</div>
+                  <textarea value={postponeReason} onChange={e => setPostponeReason(e.target.value)}
+                    placeholder="e.g. Awaiting client documents before proceeding…" rows={3}
+                    className="w-full rounded-2xl px-4 py-3 text-sm text-white resize-none outline-none"
+                    style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)' }} />
+                </div>
               </div>
-              <textarea value={cancelReason} onChange={e => { setCancelReason(e.target.value); setCancelError(''); }}
-                placeholder="Describe the reason for cancellation…" rows={3}
-                className="w-full rounded-2xl px-4 py-3 text-sm text-white resize-none outline-none"
-                style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)' }} />
-              <div className="text-[10px] mt-1 text-right" style={{ color: cancelReason.length >= 20 ? '#34D399' : 'rgba(255,255,255,0.2)' }}>
-                {cancelReason.length} / 20 min
+            )}
+
+            {/* ── Cancel tab ── */}
+            {manageTab === 'cancel' && (
+              <div className="space-y-3">
+                <div className="rounded-2xl p-3 text-xs" style={{ background: 'rgba(248,113,113,0.07)', border: '1px solid rgba(248,113,113,0.2)', color: '#FCA5A5' }}>
+                  ⚠️ Adviser cancellations are for emergencies or valid operational reasons only. A mandatory written reason is required.
+                </div>
+                <div>
+                  <div className="text-[10px] font-bold uppercase tracking-widest mb-2" style={{ color: '#4A6B5E' }}>Reason category *</div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { value: 'EMERGENCY',          label: '🚨 Emergency',           sub: 'Personal / family emergency' },
+                      { value: 'ADVISER_UNAVAILABLE', label: '🤒 Unavailable',         sub: 'Illness or travel'          },
+                      { value: 'DOUBLE_BOOKING',      label: '📅 Scheduling conflict', sub: 'Double booking / overlap'   },
+                      { value: 'OTHER',               label: '📝 Other',               sub: 'Describe below'             },
+                    ].map(opt => (
+                      <button key={opt.value} onClick={() => setCancelCategory(opt.value)}
+                        className="rounded-2xl px-3 py-2.5 text-left"
+                        style={{
+                          background: cancelCategory === opt.value ? 'rgba(248,113,113,0.12)' : 'rgba(255,255,255,0.03)',
+                          border: `1px solid ${cancelCategory === opt.value ? 'rgba(248,113,113,0.4)' : 'rgba(255,255,255,0.07)'}`,
+                        }}>
+                        <div className="text-[12px] font-semibold text-white">{opt.label}</div>
+                        <div className="text-[9px] mt-0.5" style={{ color: 'rgba(255,255,255,0.3)' }}>{opt.sub}</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] font-bold uppercase tracking-widest mb-1.5" style={{ color: '#4A6B5E' }}>
+                    Written reason * <span style={{ color: 'rgba(255,255,255,0.2)', fontWeight: 400 }}>(min 20 chars)</span>
+                  </div>
+                  <textarea value={cancelReason} onChange={e => { setCancelReason(e.target.value); setManageError(''); }}
+                    placeholder="Describe the reason for cancellation…" rows={3}
+                    className="w-full rounded-2xl px-4 py-3 text-sm text-white resize-none outline-none"
+                    style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)' }} />
+                  <div className="text-[10px] mt-1 text-right" style={{ color: cancelReason.length >= 20 ? '#34D399' : 'rgba(255,255,255,0.2)' }}>
+                    {cancelReason.length} / 20 min
+                  </div>
+                </div>
               </div>
-            </div>
+            )}
 
-            {cancelError && <p className="text-[11px] mb-3" style={{ color: '#F87171' }}>{cancelError}</p>}
+            {manageError && <p className="text-[11px] mt-3" style={{ color: '#F87171' }}>{manageError}</p>}
 
-            <button onClick={submitCancelModal} disabled={saving}
-              className="w-full py-3.5 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 disabled:opacity-40"
-              style={{ background: 'rgba(248,113,113,0.15)', color: '#F87171', border: '1px solid rgba(248,113,113,0.3)' }}>
-              {saving ? 'Cancelling…' : 'Confirm Cancellation'}
+            <button onClick={submitManage} disabled={saving}
+              className="mt-4 w-full py-3.5 rounded-2xl font-bold text-sm disabled:opacity-40"
+              style={{
+                background: manageTab === 'reschedule' ? 'rgba(96,165,250,0.15)' : manageTab === 'postpone' ? 'rgba(251,191,36,0.15)' : 'rgba(248,113,113,0.15)',
+                color:      manageTab === 'reschedule' ? '#60A5FA' : manageTab === 'postpone' ? '#FBBF24' : '#F87171',
+                border:     manageTab === 'reschedule' ? '1px solid rgba(96,165,250,0.3)' : manageTab === 'postpone' ? '1px solid rgba(251,191,36,0.3)' : '1px solid rgba(248,113,113,0.3)',
+              }}>
+              {saving ? 'Saving…' : manageTab === 'reschedule' ? 'Confirm Reschedule' : manageTab === 'postpone' ? 'Confirm Postpone' : 'Confirm Cancellation'}
             </button>
           </div>
         </div>
