@@ -11,6 +11,8 @@ import UnderwritingTab from './client-detail/UnderwritingTab';
 import InvestmentTab from './client-detail/InvestmentTab';
 import IntakeTab from './client-detail/IntakeTab';
 import FamilyTab from './client-detail/FamilyTab';
+import TasksTab from './client-detail/TasksTab';
+import CrmMeetingsTab from './client-detail/CrmMeetingsTab';
 import type {
   Client, RefEvent, FnaRecord, CaseStatus, Tab,
   InvestmentProfile, InvestmentRec, InvChangeLog, IntakeProfile, FamilyMember,
@@ -166,7 +168,9 @@ export default function ClientDetail() {
     { key: 'quotes',       label: 'Quotes' },
     { key: 'underwriting', label: 'UW' },
     { key: 'investment',   label: 'Invest' },
-    { key: 'family',       label: 'Family' },
+    { key: 'family',    label: 'Family' },
+    { key: 'tasks',     label: 'Tasks' },
+    { key: 'meetings',  label: 'Meet' },
   ];
 
   return (
@@ -238,12 +242,12 @@ export default function ClientDetail() {
       </div>
 
       {/* Tab strip */}
-      <div className="flex gap-1 mb-4 bg-[#1A2E26] rounded-xl p-1">
+      <div className="flex gap-1 mb-4 bg-[#1A2E26] rounded-xl p-1 overflow-x-auto">
         {TABS.map(t => (
           <button
             key={t.key}
             onClick={() => setTab(t.key)}
-            className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-colors ${
+            className={`flex-shrink-0 py-2 px-2.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
               tab === t.key ? 'bg-[#059669] text-white' : 'text-[#4A6B5E] hover:text-white'
             }`}
           >
@@ -311,6 +315,10 @@ export default function ClientDetail() {
       {tab === 'family' && (
         <FamilyTab family={family} />
       )}
+
+      {tab === 'tasks' && <TasksTab saId={saId!} />}
+
+      {tab === 'meetings' && <CrmMeetingsTab saId={saId!} />}
     </div>
   );
 }

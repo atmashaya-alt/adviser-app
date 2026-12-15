@@ -38,6 +38,10 @@ const QuoteAnalysis                                      = lazy(() => import('./
 const SlotManager                                         = lazy(() => import('./pages/SlotManager'));
 const UnderwritingDisclosure                               = lazy(() => import('./pages/UnderwritingDisclosure'));
 const SuggestPartner                                         = lazy(() => import('./pages/SuggestPartner'));
+const Tasks                                                   = lazy(() => import('./pages/Tasks'));
+const Workflows                                                = lazy(() => import('./pages/Workflows'));
+const CrmMeetings                                               = lazy(() => import('./pages/CrmMeetings'));
+const GenerateDocs                                               = lazy(() => import('./pages/GenerateDocs'));
 
 function RouteFallback() {
   return (
@@ -124,6 +128,10 @@ export default function App() {
               <Route path="/advisory-compliance" element={<AdvisoryCompliance />} />
               <Route path="/tools" element={<AdviserTools />} />
               <Route path="/tools/suggest-partner" element={<SuggestPartner />} />
+              <Route path="/tasks"         element={<Tasks />} />
+              <Route path="/workflows"     element={<Workflows />} />
+              <Route path="/crm-meetings"  element={<CrmMeetings />} />
+              <Route path="/generate-docs" element={<GenerateDocs />} />
               <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </Route>
           )}

@@ -16,7 +16,7 @@ type Client = {
 
 type CaseStage = { sa_id_number: string; current_stage: string };
 
-type Filter = 'all' | 'active' | 'inactive' | 'attention';
+type Filter = 'all' | 'active' | 'inactive' | 'attention' | 'review';
 
 const STAGE_LABEL: Record<string, string> = {
   PROFILE_CREATED:         'Profile Created',
@@ -134,9 +134,14 @@ export default function ClientList() {
   const filtered = useMemo(() => {
     const byFilter = clients.filter(c => {
       const stage = stages[c.sa_id_number];
-      if (filter === 'active')     return stage === 'POLICY_ACTIVE';
-      if (filter === 'inactive')   return stage === 'NO_SALE' || (!stage && c.status === 'INACTIVE');
-      if (filter === 'attention')  return needsAttention(c);
+      if (filter === 'active')    return stage === 'POLICY_ACTIVE';
+      if (filter === 'inactive')  return stage === 'NO_SALE' || (!stage && c.status === 'INACTIVE');
+      if (filter === 'attention') return needsAttention(c);
+      if (filter === 'review') {
+        if (!c.next_review_date) return false;
+        const d = new Date(c.next_review_date);
+        return d >= thisMonthStart && d <= thisMonthEnd;
+      }
       return true;
     });
     const q = search.toLowerCase();
@@ -149,18 +154,28 @@ export default function ClientList() {
     return [...searched].sort((a, b) => (a.wellness_score ?? 101) - (b.wellness_score ?? 101));
   }, [clients, stages, filter, search, sortLowestWellness, lastActive]);
 
+  const now = new Date();
+  const thisMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const thisMonthEnd   = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+
   const counts = useMemo(() => ({
     all:       clients.length,
     active:    clients.filter(c => stages[c.sa_id_number] === 'POLICY_ACTIVE').length,
     inactive:  clients.filter(c => stages[c.sa_id_number] === 'NO_SALE' || (!stages[c.sa_id_number] && c.status === 'INACTIVE')).length,
     attention: clients.filter(needsAttention).length,
+    review:    clients.filter(c => {
+      if (!c.next_review_date) return false;
+      const d = new Date(c.next_review_date);
+      return d >= thisMonthStart && d <= thisMonthEnd;
+    }).length,
   }), [clients, stages, lastActive]);
 
   const TABS: { key: Filter; label: string }[] = [
     { key: 'all',       label: 'All'       },
-    { key: 'attention',  label: 'Needs Attention' },
+    { key: 'attention', label: 'Attention' },
     { key: 'active',    label: 'Active'    },
     { key: 'inactive',  label: 'Inactive'  },
+    { key: 'review',    label: 'Review Due'},
   ];
 
   return (
@@ -169,9 +184,21 @@ export default function ClientList() {
       {/* Header */}
       <div className="mb-4">
         <h1 className="text-2xl font-black text-white tracking-tight">Clients</h1>
-        <p className="text-[11px] mt-0.5" style={{color:'rgba(255,255,255,0.35)'}}>
-          {counts.all} total · {counts.active} active · {counts.attention} need attention
-        </p>
+      </div>
+
+      {/* Stats row */}
+      <div className="grid grid-cols-2 gap-2 mb-4">
+        {[
+          { label: 'Total',      value: counts.all,       color: 'rgba(255,255,255,0.7)' },
+          { label: 'Active',     value: counts.active,    color: '#34D399' },
+          { label: 'Attention',  value: counts.attention, color: '#F97316' },
+          { label: 'Review Due', value: counts.review,    color: '#60A5FA' },
+        ].map(({ label, value, color }) => (
+          <div key={label} className="card py-3 px-4">
+            <div className="text-2xl font-black tabular-nums" style={{ color }}>{value}</div>
+            <div className="text-[10px] mt-0.5" style={{ color: 'rgba(255,255,255,0.3)' }}>{label}</div>
+          </div>
+        ))}
       </div>
 
       {/* Search */}

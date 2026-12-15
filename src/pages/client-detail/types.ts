@@ -81,7 +81,7 @@ export type CaseStatus = {
   policy_issued_at?: string; first_premium_at?: string; policy_active_at?: string;
 };
 
-export type Tab = 'profile' | 'info' | 'fna' | 'disclosure' | 'quotes' | 'underwriting' | 'investment' | 'intake' | 'family';
+export type Tab = 'profile' | 'info' | 'fna' | 'disclosure' | 'quotes' | 'underwriting' | 'investment' | 'intake' | 'family' | 'tasks' | 'meetings';
 
 export interface InvestmentProfile {
   id?: string;

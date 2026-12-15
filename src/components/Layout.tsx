@@ -52,8 +52,12 @@ const NAV = [
 ];
 
 const MORE_PAGES = [
-  { to: '/fna/new',             label: 'FNA Report',  icon: '📊' },
-  { to: '/leads',               label: 'Leads',       icon: '🔍' },
+  { to: '/fna/new',             label: 'FNA Report',    icon: '📊' },
+  { to: '/tasks',               label: 'Tasks',         icon: '✅' },
+  { to: '/workflows',           label: 'Workflows',     icon: '⚡' },
+  { to: '/crm-meetings',        label: 'Meetings',      icon: '📅' },
+  { to: '/generate-docs',       label: 'Generate Docs', icon: '📄' },
+  { to: '/leads',               label: 'Leads',         icon: '🔍' },
   { to: '/group-schemes',       label: 'Group Schemes', icon: '🏢' },
   { to: '/claims',              label: 'Claims',       icon: '⚖️'  },
   { to: '/advisory-compliance', label: 'Compliance',  icon: '📋' },
