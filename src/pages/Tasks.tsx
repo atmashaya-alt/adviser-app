@@ -34,6 +34,7 @@ export default function Tasks() {
   const [tasks,      setTasks]      = useState<Task[]>([]);
   const [loading,    setLoading]    = useState(true);
   const [statusFilter, setStatus]  = useState('all');
+  const [typeFilter,  setTypeFilter] = useState<'all' | 'shield'>('all');
   const [showModal,  setShowModal]  = useState(false);
   const [editing,    setEditing]    = useState<Partial<Task>>(EMPTY);
   const [saving,     setSaving]     = useState(false);
@@ -109,8 +110,11 @@ export default function Tasks() {
     setNewItem('');
   }
 
+  const shieldCount = tasks.filter(t => (t as Task & { task_type?: string }).task_type === 'shield_request' && t.status !== 'done' && t.status !== 'cancelled').length;
+
   const filtered = tasks.filter(t => {
     if (clientFilter && t.client_sa_id !== clientFilter) return false;
+    if (typeFilter === 'shield' && (t as Task & { task_type?: string }).task_type !== 'shield_request') return false;
     if (statusFilter !== 'all' && t.status !== statusFilter) return false;
     return true;
   });
@@ -125,6 +129,30 @@ export default function Tasks() {
         <button onClick={() => { setEditing({ ...EMPTY, client_sa_id: clientFilter || '' }); setShowModal(true); }}
           className="text-xs px-3 py-1.5 bg-[#059669] rounded-lg text-white font-semibold hover:bg-[#047857] transition-colors">
           + New Task
+        </button>
+      </div>
+
+      {/* Type filter */}
+      <div className="flex gap-2 mb-3 overflow-x-auto pb-1">
+        <button onClick={() => setTypeFilter('all')}
+          className="px-3 py-1 rounded-full text-xs font-medium transition-colors whitespace-nowrap flex-shrink-0"
+          style={typeFilter === 'all'
+            ? { color: '#34D399', background: 'rgba(52,211,153,0.15)', border: '1px solid rgba(52,211,153,0.3)' }
+            : { color: '#4A6B5E', background: 'rgba(255,255,255,0.03)', border: '1px solid #2D4A3E' }}>
+          All
+        </button>
+        <button onClick={() => setTypeFilter('shield')}
+          className="px-3 py-1 rounded-full text-xs font-medium transition-colors whitespace-nowrap flex-shrink-0 flex items-center gap-1"
+          style={typeFilter === 'shield'
+            ? { color: '#34D399', background: 'rgba(52,211,153,0.15)', border: '1px solid rgba(52,211,153,0.3)' }
+            : { color: '#4A6B5E', background: 'rgba(255,255,255,0.03)', border: '1px solid #2D4A3E' }}>
+          🛡️ Shield
+          {shieldCount > 0 && (
+            <span className="ml-1 text-[9px] font-bold w-4 h-4 rounded-full flex items-center justify-center"
+              style={{ background: '#EF4444', color: '#fff' }}>
+              {shieldCount}
+            </span>
+          )}
         </button>
       </div>
 

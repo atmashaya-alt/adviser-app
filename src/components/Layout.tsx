@@ -91,6 +91,7 @@ export default function Layout() {
   const navigate = useNavigate();
   const [unread,        setUnread]       = useState(0);
   const [authResponses, setAuthResponses] = useState(0);
+  const [shieldBadge,   setShieldBadge]  = useState(0);
   const [scrolled,      setScrolled]     = useState(false);
   const [moreOpen,      setBotOpen]      = useState(false);
   const [burgerOpen,    setBurgerOpen]   = useState(false);
@@ -103,6 +104,8 @@ export default function Layout() {
       if (!user) return;
       supabase.from('consent_requests').select('id',{count:'exact',head:true}).eq('adviser_id',user.id).in('status',['ACCEPTED','DECLINED'])
         .then(({count}) => setAuthResponses(count||0));
+      supabase.from('tasks').select('id',{count:'exact',head:true}).eq('task_type','shield_request').eq('assignee_id',user.id).eq('status','todo')
+        .then(({count}) => setShieldBadge(count||0));
     });
   }, []);
 
@@ -317,10 +320,14 @@ export default function Layout() {
             <div className="grid grid-cols-4 gap-2">
               {MORE_PAGES.map(p => (
                 <button key={p.to} onClick={() => { setBotOpen(false); navigate(p.to); }}
-                  className="flex flex-col items-center gap-2 py-3.5 px-1 rounded-2xl active:scale-95 transition-transform"
+                  className="flex flex-col items-center gap-2 py-3.5 px-1 rounded-2xl active:scale-95 transition-transform relative"
                   style={{background:'rgba(255,255,255,0.05)', border:'1px solid rgba(255,255,255,0.07)'}}>
                   <span className="text-xl leading-none">{p.icon}</span>
                   <span className="text-[9px] font-semibold text-center leading-tight" style={{color:'rgba(255,255,255,0.65)'}}>{p.label}</span>
+                  {p.to === '/tasks' && shieldBadge > 0 && (
+                    <span className="absolute top-1.5 right-1.5 w-4 h-4 text-[7px] font-black rounded-full flex items-center justify-center"
+                      style={{background:'#EF4444', color:'#fff'}}>{shieldBadge > 9 ? '9+' : shieldBadge}</span>
+                  )}
                 </button>
               ))}
             </div>
