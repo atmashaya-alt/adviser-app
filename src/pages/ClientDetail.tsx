@@ -317,7 +317,12 @@ export default function ClientDetail() {
       )}
 
       {tab === 'family' && (
-        <FamilyTab family={family} />
+        <FamilyTab
+          family={family}
+          clientSaId={saId!}
+          clientName={client?.full_name ?? ''}
+          adviserName={client?.adviser_name ?? ''}
+        />
       )}
 
       {tab === 'tasks' && <TasksTab saId={saId!} />}
