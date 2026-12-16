@@ -230,7 +230,7 @@ export default function EmployerCard({
           <div className="grid grid-cols-2 gap-3">
             <TI label="HR / benefits contact" value={employer.hr_contact_name} onChange={v => patch({ hr_contact_name: v })} placeholder="Name" />
             <TI label="Role / title" value={employer.hr_contact_role} onChange={v => patch({ hr_contact_role: v })} placeholder="e.g. HR Manager" />
-            <TI label="Email" type="email" value={employer.hr_contact_email} onChange={v => patch({ hr_contact_email: v })} placeholder="name@company.co.za" />
+            <TI label="Email" type="email" value={employer.hr_contact_email} onChange={v => patch({ hr_contact_email: v })} placeholder="name@company.com" />
             <TI label="Phone" value={employer.hr_contact_phone} onChange={v => patch({ hr_contact_phone: v })} placeholder="27…" />
           </div>
           <div className="grid grid-cols-3 gap-3">
