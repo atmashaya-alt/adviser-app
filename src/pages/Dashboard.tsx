@@ -671,6 +671,7 @@ export default function Dashboard() {
   const [coverData, setCoverData]   = useState<CoverRow[]>([]);
   const [selectedItem, setSelectedItem] = useState<AttentionItem | null>(null);
   const [composeTarget, setComposeTarget] = useState<{ saId: string; name: string } | null>(null);
+  const [healthSummary, setHealthSummary] = useState<{ red: number; amber: number; topRed: { sa_id_number: string; full_name: string | null; health_score: number }[] }>({ red: 0, amber: 0, topRed: [] });
 
   const loadAttentionItems = useCallback(async (uid: string, nameMap: Record<string, string>) => {
     try {
@@ -911,6 +912,24 @@ export default function Dashboard() {
       }
 
       if (uid) await loadAttentionItems(uid, nameMap);
+
+      // Health score summary — best-effort; view may not exist yet
+      try {
+        const { data: hRows } = await supabase
+          .from('client_health_scores')
+          .select('sa_id_number,full_name,health_score,health_status')
+          .eq('adviser_id', uid);
+        if (hRows) {
+          const rows = hRows as { sa_id_number: string; full_name: string | null; health_score: number; health_status: string }[];
+          const red = rows.filter(h => h.health_status === 'red').length;
+          const amber = rows.filter(h => h.health_status === 'amber').length;
+          const topRed = rows
+            .filter(h => h.health_status === 'red')
+            .sort((a, b) => a.health_score - b.health_score)
+            .slice(0, 5);
+          setHealthSummary({ red, amber, topRed });
+        }
+      } catch { /* view not yet created */ }
 
       try {
         const { data: fuData } = await supabase
@@ -1290,6 +1309,57 @@ export default function Dashboard() {
           </div>
         );
       })()}
+
+      {/* ── Client Health ────────────────────────────────────────────── */}
+      {(healthSummary.red > 0 || healthSummary.amber > 0) && (
+        <div className="mx-4 mb-4 card overflow-hidden">
+          <div className="px-4 pt-4 pb-3 flex items-center justify-between"
+            style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+            <div className="flex items-center gap-2">
+              <span className="text-[9px] font-bold uppercase tracking-widest" style={{ color: '#4A6B5E' }}>Client Health</span>
+              {healthSummary.red > 0 && (
+                <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full"
+                  style={{ background: 'rgba(239,68,68,0.15)', color: '#EF4444' }}>
+                  {healthSummary.red} critical
+                </span>
+              )}
+              {healthSummary.amber > 0 && (
+                <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full"
+                  style={{ background: 'rgba(245,158,11,0.15)', color: '#F59E0B' }}>
+                  {healthSummary.amber} amber
+                </span>
+              )}
+            </div>
+            <button onClick={() => navigate('/clients?filter=attention')}
+              className="text-[10px] font-semibold"
+              style={{ color: '#4A6B5E' }}>
+              All →
+            </button>
+          </div>
+          {healthSummary.topRed.length > 0 ? (
+            healthSummary.topRed.map((c, idx) => (
+              <button key={c.sa_id_number}
+                onClick={() => navigate(`/clients/${c.sa_id_number}`)}
+                className="w-full flex items-center justify-between px-4 py-3 text-left transition-colors active:bg-white/5"
+                style={{ borderBottom: idx < healthSummary.topRed.length - 1 ? '1px solid rgba(255,255,255,0.04)' : 'none' }}>
+                <div className="flex items-center gap-2.5">
+                  <div className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: '#EF4444' }} />
+                  <span className="text-[13px] font-semibold text-white">{c.full_name || c.sa_id_number}</span>
+                </div>
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  <span className="text-[11px] font-bold tabular-nums" style={{ color: '#EF4444' }}>{c.health_score}</span>
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-lg"
+                    style={{ background: 'rgba(5,150,105,0.12)', color: '#34D399' }}>Open →</span>
+                </div>
+              </button>
+            ))
+          ) : (
+            <div className="px-4 py-4 text-[11px]" style={{ color: 'rgba(255,255,255,0.3)' }}>
+              No red clients right now.
+            </div>
+          )}
+        </div>
+      )}
 
       {/* ── Workflow drawer overlay ──────────────────────────────────── */}
       <WorkflowDrawer

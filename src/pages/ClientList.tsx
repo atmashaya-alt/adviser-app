@@ -15,6 +15,7 @@ type Client = {
 };
 
 type CaseStage = { sa_id_number: string; current_stage: string };
+type HealthRow = { sa_id_number: string; health_score: number; health_status: 'green' | 'amber' | 'red' };
 
 type Filter = 'all' | 'active' | 'inactive' | 'attention' | 'review';
 
@@ -73,6 +74,7 @@ export default function ClientList() {
   const [clients, setClients] = useState<Client[]>([]);
   const [stages,  setStages]  = useState<Record<string, string>>({});
   const [lastActive, setLastActive] = useState<Record<string, string>>({});
+  const [healthScores, setHealthScores] = useState<Record<string, HealthRow>>({});
   const [search,  setSearch]  = useState('');
   const [filter,  setFilter]  = useState<Filter>('all');
   const [sortLowestWellness, setSortLowestWellness] = useState(false);
@@ -97,6 +99,17 @@ export default function ClientList() {
       ((sRes.data as CaseStage[]) || []).forEach(s => { map[s.sa_id_number] = s.current_stage; });
       setStages(map);
       setLoading(false);
+
+      // Health scores from view — best-effort; view may not exist yet
+      try {
+        const { data: hRows } = await supabase
+          .from('client_health_scores')
+          .select('sa_id_number,health_score,health_status')
+          .eq('adviser_id', user.id);
+        const hMap: Record<string, HealthRow> = {};
+        ((hRows as HealthRow[]) || []).forEach(h => { hMap[h.sa_id_number] = h; });
+        setHealthScores(hMap);
+      } catch { /* view not yet created */ }
 
       // Last Covey activity per client — reduced client-side rather than a
       // server-side aggregate, since a single adviser's book is small enough
@@ -125,7 +138,9 @@ export default function ClientList() {
   }
 
   function needsAttention(c: Client): boolean {
-    if (c.wellness_score != null && c.wellness_score < 34) return true;
+    const hs = healthScores[c.sa_id_number];
+    if (hs?.health_status === 'red') return true;
+    if (!hs && c.wellness_score != null && c.wellness_score < 34) return true;
     const d = daysSince(lastActive[c.sa_id_number]);
     if (d !== null && d > INACTIVITY_DAYS) return true;
     return false;
@@ -151,7 +166,11 @@ export default function ClientList() {
       || (c.phone_number || '').includes(q)
       || (c.insurer      || '').toLowerCase().includes(q));
     if (!sortLowestWellness) return searched;
-    return [...searched].sort((a, b) => (a.wellness_score ?? 101) - (b.wellness_score ?? 101));
+    return [...searched].sort((a, b) => {
+      const ha = healthScores[a.sa_id_number]?.health_score ?? a.wellness_score ?? 101;
+      const hb = healthScores[b.sa_id_number]?.health_score ?? b.wellness_score ?? 101;
+      return ha - hb;
+    });
   }, [clients, stages, filter, search, sortLowestWellness, lastActive]);
 
   const now = new Date();
@@ -240,7 +259,7 @@ export default function ClientList() {
         className="flex items-center gap-1.5 mb-4 text-[11px] font-semibold transition-colors"
         style={{ color: sortLowestWellness ? '#34D399' : 'rgba(255,255,255,0.35)' }}>
         <span>{sortLowestWellness ? '✓' : '↕'}</span>
-        Sort by lowest wellness score first
+        Sort by lowest health score first
       </button>
 
       {/* List */}
@@ -309,21 +328,20 @@ export default function ClientList() {
                       style={{background: color.bg, color: color.text}}>
                       {label}
                     </span>
-                    {c.wellness_score != null && (
-                      <div className="flex items-center gap-1.5">
-                        <div className="w-14 h-1 rounded-full overflow-hidden" style={{background:'rgba(255,255,255,0.08)'}}>
-                          <div className="h-full rounded-full transition-all"
-                            style={{
-                              width: `${c.wellness_score}%`,
-                              background: c.wellness_score >= 67 ? '#34D399' : c.wellness_score >= 34 ? '#F59E0B' : '#EF4444',
-                            }} />
+                    {(() => {
+                      const hs = healthScores[c.sa_id_number];
+                      const score = hs?.health_score ?? c.wellness_score;
+                      if (score == null) return null;
+                      const col = score >= 70 ? '#34D399' : score >= 40 ? '#F59E0B' : '#EF4444';
+                      const dot = score >= 70 ? '🟢' : score >= 40 ? '🟡' : '🔴';
+                      return (
+                        <div className="flex items-center gap-1">
+                          <span className="text-[10px]">{dot}</span>
+                          <span className="text-[10px] font-bold tabular-nums" style={{ color: col }}>{score}</span>
+                          <span className="text-[9px]" style={{ color: 'rgba(255,255,255,0.25)' }}>{hs ? 'health' : 'wellness'}</span>
                         </div>
-                        <span className="text-[10px] font-bold tabular-nums"
-                          style={{color: c.wellness_score >= 67 ? '#34D399' : c.wellness_score >= 34 ? '#F59E0B' : '#EF4444'}}>
-                          {c.wellness_score}%
-                        </span>
-                      </div>
-                    )}
+                      );
+                    })()}
                     {(() => {
                       const d = daysSince(lastActive[c.sa_id_number]);
                       if (d === null) return null;

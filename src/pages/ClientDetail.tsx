@@ -43,6 +43,7 @@ export default function ClientDetail() {
   const [clientDocs,   setClientDocs]   = useState<{document_type: string; status: string}[]>([]);
   const [benefitsFiles,setBenefitsFiles]= useState<{name: string}[]>([]);
   const [family,       setFamily]       = useState<FamilyMember[]>([]);
+  const [healthScore,  setHealthScore]  = useState<{ score: number; status: string } | null>(null);
 
   // Intake profile tab data
   const [intakeProfile, setIntakeProfile] = useState<IntakeProfile | null>(null);
@@ -132,6 +133,16 @@ export default function ClientDetail() {
         .eq('sa_id_number', saId);
       if (docsData) setClientDocs(docsData as {document_type: string; status: string}[]);
 
+      // Fetch calculated health score from view (best-effort; view may not exist yet)
+      try {
+        const { data: hsData } = await supabase
+          .from('client_health_scores')
+          .select('health_score,health_status')
+          .eq('sa_id_number', saId)
+          .maybeSingle();
+        if (hsData) setHealthScore({ score: hsData.health_score, status: hsData.health_status });
+      } catch { /* view not yet created */ }
+
       // Fetch benefits statement files uploaded by client
       const { data: filesData } = await supabase.storage
         .from('benefits-statements')
@@ -205,31 +216,29 @@ export default function ClientDetail() {
             </div>
             <div className="text-[#4A6B5E] text-xs font-mono mt-0.5">{client.sa_id_number}</div>
           </div>
-          {client.wellness_score != null && (
-            <div className="flex-shrink-0 flex flex-col items-center gap-0.5 px-3 py-2 rounded-xl"
-              style={{background:'rgba(255,255,255,0.04)', border:'1px solid rgba(255,255,255,0.07)'}}>
-              <svg viewBox="0 0 52 52" className="w-12 h-12">
-                {(() => {
-                  const r = 20, cx = 26, cy = 26, sw = 5;
-                  const circ = 2 * Math.PI * r;
-                  const s = client.wellness_score!;
-                  const col = s >= 67 ? '#34D399' : s >= 34 ? '#F59E0B' : '#EF4444';
-                  return (
-                    <>
-                      <circle cx={cx} cy={cy} r={r} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth={sw} />
-                      <circle cx={cx} cy={cy} r={r} fill="none"
-                        stroke={col} strokeWidth={sw} strokeLinecap="round"
-                        strokeDasharray={`${(s / 100) * circ} ${circ}`}
-                        strokeDashoffset={circ * 0.25} />
-                      <text x={cx} y={cy + 4} textAnchor="middle" fontSize="10" fontWeight="800"
-                        fontFamily="-apple-system,sans-serif" fill={col}>{s}</text>
-                    </>
-                  );
-                })()}
-              </svg>
-              <div className="text-[8px] font-bold uppercase tracking-wide" style={{color:'rgba(255,255,255,0.3)'}}>Wellness</div>
-            </div>
-          )}
+          {(healthScore || client.wellness_score != null) && (() => {
+            const s = healthScore?.score ?? client.wellness_score!;
+            const col = s >= 70 ? '#34D399' : s >= 40 ? '#F59E0B' : '#EF4444';
+            const r = 20, cx = 26, cy = 26, sw = 5;
+            const circ = 2 * Math.PI * r;
+            return (
+              <div className="flex-shrink-0 flex flex-col items-center gap-0.5 px-3 py-2 rounded-xl"
+                style={{background:'rgba(255,255,255,0.04)', border:'1px solid rgba(255,255,255,0.07)'}}>
+                <svg viewBox="0 0 52 52" className="w-12 h-12">
+                  <circle cx={cx} cy={cy} r={r} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth={sw} />
+                  <circle cx={cx} cy={cy} r={r} fill="none"
+                    stroke={col} strokeWidth={sw} strokeLinecap="round"
+                    strokeDasharray={`${(s / 100) * circ} ${circ}`}
+                    strokeDashoffset={circ * 0.25} />
+                  <text x={cx} y={cy + 4} textAnchor="middle" fontSize="10" fontWeight="800"
+                    fontFamily="-apple-system,sans-serif" fill={col}>{s}</text>
+                </svg>
+                <div className="text-[8px] font-bold uppercase tracking-wide" style={{color:'rgba(255,255,255,0.3)'}}>
+                  {healthScore ? 'Health' : 'Wellness'}
+                </div>
+              </div>
+            );
+          })()}
         </div>
         <div className="mt-3 pt-3 border-t border-[#2D4A3E] flex items-center justify-between">
           <div>
